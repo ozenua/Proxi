@@ -22,15 +22,29 @@ export class ApiError extends Error {
 
 export const NETWORK_ERROR = "NETWORK_ERROR";
 
-export async function api<T>(path: string, init: { method?: "GET" | "POST"; body?: unknown; signal?: AbortSignal } = {}): Promise<T> {
+type Init = {
+  method?: "GET" | "POST" | "PUT" | "DELETE";
+  /** JSON body. */
+  body?: unknown;
+  /** Raw body (e.g. an image upload); sent with its own Content-Type. */
+  raw?: Blob;
+  headers?: Record<string, string>;
+  signal?: AbortSignal;
+};
+
+export async function api<T>(path: string, init: Init = {}): Promise<T> {
   let res: Response;
   try {
     res = await fetch(`/api/v1${path}`, {
-      method: init.method ?? (init.body === undefined ? "GET" : "POST"),
+      method: init.method ?? (init.body === undefined && init.raw === undefined ? "GET" : "POST"),
       credentials: "same-origin",
       cache: "no-store",
-      headers: init.body === undefined ? undefined : { "Content-Type": "application/json" },
-      body: init.body === undefined ? undefined : JSON.stringify(init.body),
+      headers: {
+        ...(init.body !== undefined ? { "Content-Type": "application/json" } : {}),
+        ...(init.raw ? { "Content-Type": init.raw.type } : {}),
+        ...init.headers,
+      },
+      body: init.raw ?? (init.body === undefined ? undefined : JSON.stringify(init.body)),
       signal: init.signal,
     });
   } catch (err) {
@@ -52,5 +66,6 @@ export async function api<T>(path: string, init: { method?: "GET" | "POST"; body
 }
 
 export type User = { id: string; email: string; first_name: string; last_name: string };
-export type Business = { id: string; name: string };
+export type SetupStatus = "pending" | "completed" | "skipped";
+export type Business = { id: string; name: string; setup_status: SetupStatus };
 export type AuthResult = { user: User; business: Business };

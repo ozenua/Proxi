@@ -63,7 +63,7 @@ export function AccountDetails() {
     try {
       await api<AuthResult>("/auth/signup/complete", { body: fields });
       signupStore.clear();
-      router.replace("/workspace");
+      router.replace("/setup");
     } catch (err) {
       setPending(false);
       if (err instanceof ApiError && err.code === "VALIDATION_ERROR") setErrors(err.fields as Errors);

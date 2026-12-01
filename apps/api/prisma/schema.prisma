@@ -18,6 +18,36 @@ datasource db {
 model Business {
   id        String   @id @default(cuid())
   name      String
+
+  // ── Onboarding "Complete setup" (all optional; setup can be skipped) ──
+  /// pending | completed | skipped
+  setupStatus           String    @default("pending")
+  setupFinishedAt       DateTime?
+  businessProfileDoneAt DateTime?
+  brandIdentityDoneAt   DateTime?
+  preferencesDoneAt     DateTime?
+
+  // Business profile
+  category    String?
+  description String?
+  phone       String?
+  website     String?
+
+  // Brand identity. The logo is kept in the database for now; move it to
+  // object storage when file uploads land (PRD open decision).
+  displayName   String?
+  brandColor    String?
+  logo          Bytes?
+  logoMime      String?
+  logoName      String?
+  logoSize      Int?
+  logoUpdatedAt DateTime?
+
+  // Workspace preferences
+  currency   String @default("NGN")
+  timeZone   String @default("Africa/Lagos")
+  dateFormat String @default("DD/MM/YYYY")
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

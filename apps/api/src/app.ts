@@ -4,6 +4,7 @@ import Fastify, { type FastifyError } from "fastify";
 import type { Env } from "./env.js";
 import { authRoutes } from "./auth/routes.js";
 import { customerAccessRoutes } from "./customer-access/routes.js";
+import { workspaceRoutes } from "./workspace/routes.js";
 import type { Db } from "./lib/db.js";
 import { AppError } from "./lib/errors.js";
 import { randomToken } from "./lib/crypto.js";
@@ -51,7 +52,20 @@ export async function buildApp(deps: Deps) {
         meta: { request_id: request.id },
       });
     }
-    if ((err as FastifyError).validation || (err as FastifyError).statusCode === 400) {
+    const status = (err as FastifyError).statusCode;
+    if (status === 413) {
+      return reply.status(413).send({
+        error: { code: "FILE_TOO_LARGE", message: "That file is too large.", details: {} },
+        meta: { request_id: request.id },
+      });
+    }
+    if (status === 415) {
+      return reply.status(415).send({
+        error: { code: "UNSUPPORTED_FILE_TYPE", message: "That file type isn’t supported.", details: {} },
+        meta: { request_id: request.id },
+      });
+    }
+    if ((err as FastifyError).validation || status === 400) {
       return reply.status(400).send({
         error: { code: "VALIDATION_ERROR", message: "The request could not be read.", details: {} },
         meta: { request_id: request.id },
@@ -71,9 +85,12 @@ export async function buildApp(deps: Deps) {
     }),
   );
 
+  // The API has no pages; send anyone who opens it in a browser to the web app.
+  app.get("/", async (_request, reply) => reply.redirect(deps.env.WEB_ORIGIN));
   app.get("/api/v1/health", async () => ({ data: { ok: true } }));
   await app.register(authRoutes(deps), { prefix: "/api/v1/auth" });
   await app.register(customerAccessRoutes(deps), { prefix: "/api/v1" });
+  await app.register(workspaceRoutes(deps), { prefix: "/api/v1/workspace" });
 
   return app;
 }

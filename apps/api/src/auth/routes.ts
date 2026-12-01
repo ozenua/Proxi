@@ -160,7 +160,7 @@ export function authRoutes({ db, mailer, env }: Deps) {
       reply.clearCookie(COOKIES.SIGNUP_TICKET, cookieOptions(env));
       await startUserSession(db, env, reply, { userId: user.id, userAgent: request.headers["user-agent"] });
       await audit(db, { eventType: "auth.signup.completed", actorType: "user", actorId: user.id, businessId: user.businessId, entityType: "User", entityId: user.id });
-      return ok(request, { user: userView(user), business: { id: user.business.id, name: user.business.name } });
+      return ok(request, { user: userView(user), business: businessView(user.business) });
     });
 
     // ── Log in / out ────────────────────────────────────────────────────────
@@ -196,7 +196,7 @@ export function authRoutes({ db, mailer, env }: Deps) {
       await db.user.update({ where: { id: user.id }, data: { failedLoginCount: 0, lockedUntil: null } });
       await startUserSession(db, env, reply, { userId: user.id, userAgent: request.headers["user-agent"] });
       await audit(db, { eventType: "auth.login.succeeded", actorType: "user", actorId: user.id, businessId: user.businessId });
-      return ok(request, { user: userView(user), business: { id: user.business.id, name: user.business.name } });
+      return ok(request, { user: userView(user), business: businessView(user.business) });
     });
 
     app.post("/logout", async (request, reply) => {
@@ -210,7 +210,7 @@ export function authRoutes({ db, mailer, env }: Deps) {
 
     app.get("/me", { preHandler: requireUser(db) }, async (request) => {
       const user = await db.user.findUniqueOrThrow({ where: { id: request.user!.userId }, include: { business: true } });
-      return ok(request, { user: userView(user), business: { id: user.business.id, name: user.business.name } });
+      return ok(request, { user: userView(user), business: businessView(user.business) });
     });
 
     // ── Password recovery ──────────────────────────────────────────────────
@@ -298,6 +298,10 @@ function verificationView(email: string, expiresAt: Date, resendAt: Date) {
     expires_at: expiresAt.toISOString(),
     resend_available_at: resendAt.toISOString(),
   };
+}
+
+function businessView(business: { id: string; name: string; setupStatus: string }) {
+  return { id: business.id, name: business.name, setup_status: business.setupStatus };
 }
 
 function userView(user: { id: string; email: string; firstName: string; lastName: string }) {

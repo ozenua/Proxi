@@ -1,5 +1,5 @@
 "use client";
-import { forwardRef, useId, useState, type InputHTMLAttributes } from "react";
+import { forwardRef, useId, useState, type InputHTMLAttributes, type ReactNode } from "react";
 import styles from "./TextField.module.css";
 
 type Props = Omit<InputHTMLAttributes<HTMLInputElement>, "placeholder"> & {
@@ -11,11 +11,13 @@ type Props = Omit<InputHTMLAttributes<HTMLInputElement>, "placeholder"> & {
   leadingIcon?: string;
   /** Adds a show/hide toggle for password fields. */
   revealable?: boolean;
+  /** Extra controls at the end of the pill (e.g. colour swatches). */
+  trailing?: ReactNode;
 };
 
 /** Pill text field with a floating label (Figma "Input / …" component). */
 export const TextField = forwardRef<HTMLInputElement, Props>(function TextField(
-  { label, invalid, errorId, leadingIcon, revealable, disabled, type = "text", id, className, "aria-describedby": describedBy, ...rest },
+  { label, invalid, errorId, leadingIcon, revealable, trailing, disabled, type = "text", id, className, "aria-describedby": describedBy, ...rest },
   ref,
 ) {
   const autoId = useId();
@@ -54,6 +56,7 @@ export const TextField = forwardRef<HTMLInputElement, Props>(function TextField(
           {label}
         </label>
       </div>
+      {trailing}
       {revealable && (
         <button
           type="button"

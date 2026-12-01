@@ -2,11 +2,14 @@
 
 Customer relationship and order collaboration platform for fashion designers.
 See the PRD for product scope. This repository currently contains the
-**authentication slice**:
+**authentication slice** and **workspace onboarding**:
 
 - **Designer workspace auth** (from Figma "Section 1"): sign up with email
   verification code, account details with password strength, log in with
   lockout, forgot / reset password, log out.
+- **Onboarding — "Complete setup"** (Figma "Section 1"): business profile,
+  brand identity (logo upload, colour, portal preview), workspace preferences,
+  "Ready to go", and a skip-setup confirmation. Every step is optional.
 - **Customer access links** (PRD FE-01 / BE-01): hashed, order-scoped,
   revocable invitation links exchanged for a short-lived HttpOnly session.
 
@@ -65,6 +68,22 @@ Designer auth — `/api/v1/auth`
 | POST | `/password/reset` | Set password, revoke all sessions, sign in this device |
 | GET | `/google` | `501` until an OAuth client is configured |
 
+Onboarding — `/api/v1/workspace` (designer session required)
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/setup` | Setup status, per-step completion and saved values |
+| PUT | `/setup/business-profile` | Category, description, phone, website (optional) |
+| PUT | `/setup/brand-identity` | Display name, brand colour (optional, hex) |
+| PUT | `/setup/preferences` | Currency, IANA time zone, date format |
+| POST | `/setup/finish` | `{ outcome: "completed" \| "skipped" }` |
+| PUT | `/logo` | Raw PNG/JPG/WebP body, ≤ 2 MB; type checked by magic bytes (SVG refused) |
+| GET / DELETE | `/logo` | Serve / remove the logo |
+
+After sign-up the designer lands on `/setup`. Until setup is completed or
+skipped, `/workspace` redirects there; `GET /auth/me` reports
+`business.setup_status`.
+
 Customer access — `/api/v1`
 
 | Method | Path | Notes |
@@ -88,4 +107,5 @@ Responses use the PRD envelope: `{ data, meta: { request_id } }` or
 ## Decisions still open (PRD §40)
 
 Email provider, production database (schema is Postgres-compatible), customer
-link expiry policy (`CUSTOMER_LINK_EXPIRY_DAYS`), and Google OAuth credentials.
+link expiry policy (`CUSTOMER_LINK_EXPIRY_DAYS`), Google OAuth credentials, and
+file storage (logos are stored in the database until object storage is chosen).

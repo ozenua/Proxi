@@ -1,0 +1,21 @@
+.heading { max-width: 460px; font-size: 40px; font-weight: 600; line-height: 1.21; color: var(--color-black); }
+.muted { color: var(--color-muted); }
+
+.steps { display: flex; flex-direction: column; gap: 16px; margin: 0; padding: 0; list-style: none; }
+.step { display: flex; align-items: flex-start; gap: 12px; padding: 4px 0; }
+.step img { width: 20px; height: 20px; flex-shrink: 0; }
+.text { display: flex; flex-direction: column; gap: 4px; line-height: 1.25; }
+.title { font-size: 16px; font-weight: 600; color: var(--color-ink); }
+.description { font-size: 13px; color: #858585; }
+
+.note { font-size: 13px; line-height: 1.25; color: var(--color-muted); }
+
+.actions { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.primary { min-width: 272px; }
+
+.error { margin-top: 12px; font-size: 13px; line-height: 1.25; color: var(--color-danger-text); }
+
+@media (max-width: 767px) {
+  .heading { font-size: 30px; }
+  .primary { flex: 1; min-width: 0; }
+}
