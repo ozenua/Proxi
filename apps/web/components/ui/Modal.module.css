@@ -22,6 +22,7 @@
 
 .icon { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 28px; background: var(--color-disabled-bg); }
 .icon img { width: 24px; height: 24px; }
+.danger { background: var(--color-danger-bg); }
 
 .text { display: flex; flex-direction: column; gap: 8px; }
 .title { font-size: 24px; font-weight: 600; line-height: 1.21; color: var(--color-black); }

@@ -23,7 +23,7 @@ export function SetupIntro() {
     setSkipError(null);
     try {
       await finish("skipped");
-      router.replace("/workspace");
+      router.replace("/overview");
     } catch (err) {
       setSkipping(false);
       setSkipError(err instanceof ApiError ? err.message : "Something went wrong. Please try again.");

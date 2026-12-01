@@ -35,7 +35,7 @@ export function LoginForm() {
     setPending(true);
     try {
       await api<AuthResult>("/auth/login", { body: { email, password } });
-      router.replace("/workspace");
+      router.replace("/overview");
     } catch (err) {
       setPending(false);
       if (!(err instanceof ApiError)) return setProblem({ kind: "other", message: "Something went wrong. Please try again." });

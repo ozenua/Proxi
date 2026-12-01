@@ -10,8 +10,9 @@ import type { Db } from "../lib/db.js";
 import { AppError } from "../lib/errors.js";
 import { ok, parse } from "../lib/http.js";
 
-/** Orders in these states cannot be opened from a customer link. */
-const BLOCKED_ORDER_STATUSES = new Set(["archived", "restricted"]);
+/** Orders in these states cannot be opened from a customer link. Drafts are
+ * never shared with the customer (ORD-00 interaction notes). */
+const BLOCKED_ORDER_STATUSES = new Set(["draft", "archived", "restricted"]);
 
 export type PortalContext = { sessionId: string; orderId: string; accessTokenId: string };
 
@@ -115,6 +116,9 @@ export function customerAccessRoutes({ db, mailer, env }: Deps) {
       const { orderId } = parse(orderParams, request.params);
       const { send_email } = parse(z.object({ send_email: z.boolean().default(false) }), request.body);
       const order = await findOwnedOrder(request, orderId);
+      if (order.status === "draft") {
+        throw new AppError("CONFLICT", "Publish the order before sharing a customer link.");
+      }
 
       const token = randomToken();
       const expiresAt = env.CUSTOMER_LINK_EXPIRY_DAYS

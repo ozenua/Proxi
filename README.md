@@ -10,6 +10,11 @@ See the PRD for product scope. This repository currently contains the
 - **Onboarding — "Complete setup"** (Figma "Section 1"): business profile,
   brand identity (logo upload, colour, portal preview), workspace preferences,
   "Ready to go", and a skip-setup confirmation. Every step is optional.
+- **Dashboard** (Figma ORD-00 / ORD-01): overview (first-time welcome, draft
+  recovery with delete confirmation, summary + recent orders), all orders
+  (status filter, search, paging), and step 1 of order creation — add a
+  customer, with duplicate detection by email, international phone input and
+  offline-safe autosave on the device. Steps 2–7 aren't built yet.
 - **Customer access links** (PRD FE-01 / BE-01): hashed, order-scoped,
   revocable invitation links exchanged for a short-lived HttpOnly session.
 
@@ -31,7 +36,7 @@ cp apps/api/.env.example apps/api/.env        # already done on first scaffold
 cp apps/web/.env.example apps/web/.env.local
 npm run db:migrate                            # creates apps/api/prisma/dev.db
 npm run db:seed                               # demo designer + a customer link
-npm run dev                                   # api :4000, web :3000
+npm run dev                                   # api :4000 + web :3000, side by side
 ```
 
 Emails are printed to the API console in development (`[mail:…]`), so the
@@ -44,7 +49,7 @@ The seed also prints a customer link such as `http://localhost:3000/access#…`.
 
 | Command | What it does |
 | --- | --- |
-| `npm run dev` | Run API and web together |
+| `npm run dev` | Run API and web together (output prefixed `[api]` / `[web]`; Ctrl+C stops both) |
 | `npm test` | API integration tests (Vitest, separate `test.db`) |
 | `npm run typecheck` | Type-check both apps |
 | `npm run db:migrate` | Apply Prisma migrations |
@@ -83,6 +88,21 @@ Onboarding — `/api/v1/workspace` (designer session required)
 After sign-up the designer lands on `/setup`. Until setup is completed or
 skipped, `/workspace` redirects there; `GET /auth/me` reports
 `business.setup_status`.
+
+Dashboard — `/api/v1` (designer session required; scoped to the designer's business)
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/overview` | Customer count, orders by status, latest draft, 5 recent orders |
+| GET | `/orders` | `?status=all\|draft\|active\|completed\|archived&q=&page=` (25 per page) |
+| GET | `/customers/lookup` | `?email=` — duplicate check (email trimmed + lower-cased) |
+| POST | `/orders/drafts` | Step 1: create customer (or reuse `customer_id`) + draft order. `409 CUSTOMER_EXISTS` unless `allow_duplicate` |
+| GET | `/orders/:id/draft` | Draft + its customer (resume) |
+| PUT | `/orders/:id/draft/customer` | Edit step 1 of a draft |
+| DELETE | `/orders/:id` | Drafts only; the customer is kept |
+
+Drafts never get a customer link: issuing one returns `409`, and an old link
+can't open a draft.
 
 Customer access — `/api/v1`
 

@@ -3,7 +3,7 @@
   "private": true,
   "workspaces": ["apps/*"],
   "scripts": {
-    "dev": "npm run dev --workspaces --if-present",
+    "dev": "node scripts/dev.mjs",
     "dev:api": "npm run dev -w @proxi/api",
     "dev:web": "npm run dev -w @proxi/web",
     "build": "npm run build --workspaces --if-present",

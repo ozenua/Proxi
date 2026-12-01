@@ -1,0 +1,63 @@
+/* Focused order-creation layout (Figma ORD-01): no sidebar, centred 560px column. */
+.page { min-height: 100dvh; padding: 28px 40px 64px; background: #fafafa; }
+
+.topBar { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 44px; }
+.workspace { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.logo { font-family: var(--font-logo-family); font-style: italic; font-size: 32px; line-height: 1; color: var(--color-black); }
+.rule { width: 1px; height: 20px; background: #e0e0e0; flex-shrink: 0; }
+.workspaceName { font-size: 14px; font-weight: 600; line-height: 1.3; color: var(--color-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.right { display: flex; align-items: center; gap: 16px; }
+.autosave { display: flex; align-items: center; gap: 8px; }
+.saveText { font-size: 13px; line-height: 1.25; color: var(--color-subtle); white-space: nowrap; }
+.offline { font-size: 13px; line-height: 1.25; color: var(--color-danger-text); white-space: nowrap; }
+
+.progress { display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 560px; margin: 40px auto 0; }
+.progressLabels { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; line-height: 1.25; }
+.progressCurrent { font-weight: 500; color: var(--color-ink); }
+.progressNext { color: var(--color-subtle); }
+.bars { display: flex; gap: 4px; }
+.bar, .barCurrent, .barError { flex: 1; height: 4px; border-radius: 2px; background: var(--color-border); }
+.barCurrent { background: var(--color-muted); }
+.barError { background: var(--color-danger); }
+
+.content { display: flex; flex-direction: column; gap: 28px; width: 100%; max-width: 560px; margin: 32px auto 0; }
+.header { display: flex; flex-direction: column; gap: 8px; }
+.title { font-size: 32px; font-weight: 600; line-height: 1.21; color: var(--color-black); }
+.lead { font-size: 16px; line-height: 1.4; color: #858585; }
+
+.fields { display: flex; flex-direction: column; gap: 16px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.row { display: flex; gap: 12px; }
+.row > .field { flex: 1; min-width: 0; }
+.field { display: flex; flex-direction: column; gap: 6px; }
+
+.private { display: flex; align-items: center; gap: 6px; font-size: 13px; line-height: 1.25; color: var(--color-subtle); }
+
+/* Existing customer detected */
+.existing {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px;
+  background: #fff;
+  border: 1px solid var(--color-border);
+  border-radius: 24px;
+  box-shadow: 0 8px 12px rgba(0, 0, 0, 0.06);
+}
+.existing:focus { outline: none; border-color: #3256c9; }
+.existingTitle { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500; line-height: 1.25; color: #3256c9; }
+.existingRow { display: flex; align-items: center; gap: 12px; }
+.avatar { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 22px; background: #eaf0fd; font-size: 14px; font-weight: 600; color: #3256c9; flex-shrink: 0; }
+.existingText { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.existingName { font-size: 14px; font-weight: 600; line-height: 1.3; color: var(--color-ink); }
+.existingMeta { font-size: 13px; line-height: 1.25; color: #858585; overflow-wrap: anywhere; }
+.existingActions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+.linked { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 13px; line-height: 1.25; color: #3256c9; }
+.linkButton { padding: 0; border: 0; background: none; font: inherit; color: var(--color-ink); text-decoration: underline; cursor: pointer; }
+
+@media (max-width: 767px) {
+  .page { padding: 20px 20px 48px; }
+  .autosave { display: none; }
+  .title { font-size: 26px; }
+  .row { flex-direction: column; }
+}

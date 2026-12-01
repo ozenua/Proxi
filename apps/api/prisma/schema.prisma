@@ -129,8 +129,15 @@ model Customer {
   id        String   @id @default(cuid())
   firstName String
   lastName  String?
+  /// Trimmed and lower-cased. Not unique: "Create new instead" may knowingly
+  /// add a second customer with the same email.
   email     String
+  phone     String?
+  whatsapp  String?
+  /// Private to the studio; never shown in the customer portal.
+  notes     String?
   createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
 
   businessId String
   business   Business @relation(fields: [businessId], references: [id])
@@ -139,14 +146,17 @@ model Customer {
   accessTokens CustomerAccessToken[]
 
   @@index([businessId])
+  @@index([businessId, email])
 }
 
 model Order {
   id        String   @id @default(cuid())
   reference String   @unique
   title     String?
-  /// active | completed | archived | restricted
+  /// draft | active | completed | archived | restricted
   status    String   @default("active")
+  /// Order-creation steps finished so far (of 7). Only meaningful for drafts.
+  stepsDone Int      @default(0)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -160,6 +170,7 @@ model Order {
 
   @@index([businessId])
   @@index([customerId])
+  @@index([businessId, status, updatedAt])
 }
 
 /// Hashed, order-scoped invitation credential (PRD BE-01).

@@ -7,6 +7,8 @@ type Props = {
   onClose: () => void;
   title: string;
   icon?: string;
+  /** "danger" tints the icon circle red (destructive confirmations). */
+  tone?: "neutral" | "danger";
   children: ReactNode;
   actions: ReactNode;
 };
@@ -15,7 +17,7 @@ type Props = {
  * Confirmation dialog (Figma "Modal"). Uses the native <dialog> so focus is
  * trapped, Escape closes it and the rest of the page is inert.
  */
-export function Modal({ open, onClose, title, icon, children, actions }: Props) {
+export function Modal({ open, onClose, title, icon, tone = "neutral", children, actions }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const bodyId = useId();
@@ -44,7 +46,7 @@ export function Modal({ open, onClose, title, icon, children, actions }: Props) 
     >
       <div className={styles.panel}>
         {icon && (
-          <div className={styles.icon}>
+          <div className={[styles.icon, tone === "danger" && styles.danger].filter(Boolean).join(" ")}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={icon} alt="" width={24} height={24} />
           </div>

@@ -25,8 +25,7 @@ export function ReadyStep() {
 
   function go(target: "customer" | "dashboard") {
     setLeaving(target);
-    // Order creation isn't built yet; both routes land on the workspace for now.
-    router.push("/workspace");
+    router.push(target === "customer" ? "/orders/new" : "/overview");
   }
 
   const rows: Array<[string, string]> = [

@@ -87,7 +87,7 @@ export function ResetPassword() {
         <div className={s.body}>
           <p className={s.lead}>Use your new password next time you log in. Other devices have been signed out.</p>
           <div className={s.row}>
-            <ButtonLink href="/workspace">Continue to Proxi</ButtonLink>
+            <ButtonLink href="/overview">Continue to Proxi</ButtonLink>
           </div>
         </div>
       </AuthShell>

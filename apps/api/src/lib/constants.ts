@@ -29,5 +29,5 @@ export const COOKIES = {
   PORTAL: "proxi_portal",
 } as const;
 
-export const ORDER_STATUS = ["active", "completed", "archived", "restricted"] as const;
+export const ORDER_STATUS = ["draft", "active", "completed", "archived", "restricted"] as const;
 export type OrderStatus = (typeof ORDER_STATUS)[number];

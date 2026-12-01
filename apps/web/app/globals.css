@@ -54,6 +54,12 @@ body {
 
 h1, h2, h3, p { margin: 0; }
 
+/* No orphaned last words, anywhere. Headings and short UI text are balanced
+   line-for-line; longer copy uses "pretty", which fixes the last line without
+   re-flowing the whole paragraph. Unsupported browsers ignore both. */
+h1, h2, h3, h4, h5, h6, label, legend, button, dt, figcaption { text-wrap: balance; }
+p, li, dd, blockquote, td, th { text-wrap: pretty; }
+
 button, input, textarea { font: inherit; letter-spacing: inherit; color: inherit; }
 
 a { color: inherit; }

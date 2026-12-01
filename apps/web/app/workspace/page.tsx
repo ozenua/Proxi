@@ -1,8 +1,6 @@
-import type { Metadata } from "next";
-import { Workspace } from "./Workspace";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = { title: "Workspace" };
-
+/** Old landing URL; the dashboard lives at /overview now. */
 export default function Page() {
-  return <Workspace />;
+  redirect("/overview");
 }
