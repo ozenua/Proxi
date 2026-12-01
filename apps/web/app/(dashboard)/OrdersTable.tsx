@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { Badge } from "@/components/ui/Badge";
+import { resumeHref } from "@/lib/order-flow";
 import { ORDER_STATUS_UI, orderTitle, timeAgo, type OrderSummary } from "@/lib/orders";
 import styles from "./orders.module.css";
 
@@ -28,7 +29,7 @@ export function OrdersTable({ orders, caption }: { orders: OrderSummary[]; capti
                 <td>
                   <span className={styles.orderCell}>
                     {order.status === "draft" ? (
-                      <Link href={`/orders/new?draft=${order.id}`} className={styles.orderLink}>
+                      <Link href={resumeHref(order)} className={styles.orderLink}>
                         {orderTitle(order)}
                       </Link>
                     ) : (

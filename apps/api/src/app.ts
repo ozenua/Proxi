@@ -4,15 +4,17 @@ import Fastify, { type FastifyError } from "fastify";
 import type { Env } from "./env.js";
 import { authRoutes } from "./auth/routes.js";
 import { customerAccessRoutes } from "./customer-access/routes.js";
+import { orderFlowRoutes } from "./orders/flow.js";
 import { orderRoutes } from "./orders/routes.js";
 import { workspaceRoutes } from "./workspace/routes.js";
 import type { Db } from "./lib/db.js";
 import { AppError } from "./lib/errors.js";
 import { randomToken } from "./lib/crypto.js";
 import type { Mailer } from "./lib/mailer.js";
+import { localStorage, type Storage } from "./lib/storage.js";
 import { originCheck } from "./plugins/origin-check.js";
 
-export type Deps = { db: Db; mailer: Mailer; env: Env };
+export type Deps = { db: Db; mailer: Mailer; env: Env; storage?: Storage };
 
 export async function buildApp(deps: Deps) {
   const app = Fastify({
@@ -93,6 +95,7 @@ export async function buildApp(deps: Deps) {
   await app.register(customerAccessRoutes(deps), { prefix: "/api/v1" });
   await app.register(workspaceRoutes(deps), { prefix: "/api/v1/workspace" });
   await app.register(orderRoutes(deps), { prefix: "/api/v1" });
+  await app.register(orderFlowRoutes({ ...deps, storage: deps.storage ?? localStorage(deps.env.STORAGE_DIR) }), { prefix: "/api/v1" });
 
   return app;
 }

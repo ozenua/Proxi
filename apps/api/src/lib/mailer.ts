@@ -1,15 +1,27 @@
 /**
- * Email transport. The PRD leaves the provider open (§40.6), so this is an
- * interface with a development implementation that logs to the console.
- * Swap `consoleMailer` for a provider-backed implementation (queued, with
- * retry/backoff per BE-13) without touching callers.
+ * Email transport. Resend sends real email when RESEND_API_KEY is set;
+ * otherwise the console mailer prints codes and links for local work.
  *
  * Subjects must not contain private information.
  */
+import { renderMail } from "./email-templates.js";
+
 export type Mail =
   | { kind: "signup_code"; to: string; code: string }
   | { kind: "password_reset"; to: string; url: string }
-  | { kind: "customer_invitation"; to: string; url: string; businessName: string; orderReference: string };
+  | {
+      kind: "customer_invitation";
+      to: string;
+      url: string;
+      businessName: string;
+      orderReference: string;
+      customerName?: string;
+      orderTitle?: string;
+      /** Personal note from the designer (ORD-08 "Message"). */
+      message?: string | null;
+      /** Designs waiting for the customer's approval. */
+      approvals?: number;
+    };
 
 export interface Mailer {
   send(mail: Mail): Promise<void>;
@@ -21,6 +33,35 @@ export const consoleMailer: Mailer = {
     console.info(`\n[mail:${mail.kind}] to=${mail.to}\n${JSON.stringify(mail, null, 2)}\n`);
   },
 };
+
+/**
+ * Resend (https://resend.com) over its HTTP API. Uses fetch only, so it runs
+ * the same on Node and on Cloudflare Workers. Throws on failure so callers
+ * can record it (e.g. invitation status "failed").
+ */
+export function resendMailer(opts: { apiKey: string; from: string; fetchImpl?: typeof fetch }): Mailer {
+  const doFetch = opts.fetchImpl ?? fetch;
+  return {
+    async send(mail) {
+      const { subject, html, text } = renderMail(mail);
+      const res = await doFetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${opts.apiKey}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ from: opts.from, to: [mail.to], subject, html, text, tags: [{ name: "kind", value: mail.kind }] }),
+      });
+      if (!res.ok) {
+        // Resend's error body names the problem (e.g. unverified domain); never includes the key.
+        const detail = await res.text().catch(() => "");
+        throw new Error(`Resend rejected the ${mail.kind} email (${res.status}): ${detail.slice(0, 300)}`);
+      }
+    },
+  };
+}
+
+/** Resend when an API key is configured, otherwise print to the console. */
+export function mailerFromEnv(env: { RESEND_API_KEY?: string | null; MAIL_FROM: string }): Mailer {
+  return env.RESEND_API_KEY ? resendMailer({ apiKey: env.RESEND_API_KEY, from: env.MAIL_FROM }) : consoleMailer;
+}
 
 /** Collects mail in memory; used by tests. */
 export function memoryMailer(): Mailer & { outbox: Mail[] } {

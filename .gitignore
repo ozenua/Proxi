@@ -4,7 +4,13 @@ dist
 *.db
 *.db-journal
 .env
-.env.local
+.env.*
+!.env.example
 coverage
 next-env.d.ts
 *.tsbuildinfo
+.DS_Store
+.impeccable/
+
+# Local uploads (dev); production uses object storage
+apps/api/.storage

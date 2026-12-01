@@ -61,7 +61,7 @@ describe("customer step and draft orders", () => {
     expect(res.statusCode).toBe(200);
     const order = res.json().data.order;
     expect(order).toMatchObject({ status: "draft", steps_done: 1, steps_total: 7, next_step: "Order details" });
-    expect(order.reference).toMatch(/^PX-\d{6}$/);
+    expect(order.reference).toBe("ORD-0001");
     expect(order.customer).toMatchObject({ name: "Adaeze Okafor", email: "adaeze.okafor@gmail.com" });
 
     const draft = await call("GET", `/orders/${order.id}/draft`);

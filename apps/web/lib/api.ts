@@ -23,7 +23,7 @@ export class ApiError extends Error {
 export const NETWORK_ERROR = "NETWORK_ERROR";
 
 type Init = {
-  method?: "GET" | "POST" | "PUT" | "DELETE";
+  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   /** JSON body. */
   body?: unknown;
   /** Raw body (e.g. an image upload); sent with its own Content-Type. */

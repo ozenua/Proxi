@@ -16,8 +16,8 @@ datasource db {
 // ─── Designer workspace ──────────────────────────────────────────────────────
 
 model Business {
-  id        String   @id @default(cuid())
-  name      String
+  id   String @id @default(cuid())
+  name String
 
   // ── Onboarding "Complete setup" (all optional; setup can be skipped) ──
   /// pending | completed | skipped
@@ -81,16 +81,16 @@ model User {
 /// After the code is verified, `ticketHash` authorises the final
 /// account-details step for a short window.
 model EmailVerification {
-  id           String    @id @default(cuid())
-  email        String
-  codeHash     String
-  attemptsLeft Int
-  expiresAt    DateTime
-  verifiedAt   DateTime?
-  ticketHash   String?   @unique
+  id              String    @id @default(cuid())
+  email           String
+  codeHash        String
+  attemptsLeft    Int
+  expiresAt       DateTime
+  verifiedAt      DateTime?
+  ticketHash      String?   @unique
   ticketExpiresAt DateTime?
-  consumedAt   DateTime?
-  createdAt    DateTime  @default(now())
+  consumedAt      DateTime?
+  createdAt       DateTime  @default(now())
 
   @@index([email, createdAt])
 }
@@ -144,19 +144,61 @@ model Customer {
 
   orders       Order[]
   accessTokens CustomerAccessToken[]
+  measurements MeasurementProfile[]
 
   @@index([businessId])
   @@index([businessId, email])
 }
 
 model Order {
-  id        String   @id @default(cuid())
-  reference String   @unique
+  id        String  @id @default(cuid())
+  /// Per-workspace reference, e.g. ORD-0001. Editable while drafting.
+  reference String
+  /// Order name, e.g. "Adaeze’s wedding outfits".
   title     String?
+  occasion  String?
   /// draft | active | completed | archived | restricted
-  status    String   @default("active")
+  status    String  @default("active")
   /// Order-creation steps finished so far (of 7). Only meaningful for drafts.
-  stepsDone Int      @default(0)
+  stepsDone Int     @default(0)
+
+  // ── Measurements (ORD-03) ──
+  /// now | existing | later
+  measurementMode      String?
+  measurementProfileId String?
+  measurementProfile   MeasurementProfile? @relation(fields: [measurementProfileId], references: [id])
+  /// Business-only unless the designer shares them for this order.
+  measurementsVisible  Boolean             @default(false)
+
+  // ── Fabric (ORD-04, optional) ──
+  /// customer | designer | stock | other
+  fabricSource   String?
+  fabricType     String?
+  fabricColour   String?
+  fabricPattern  String?
+  fabricQuantity String?
+  /// not_sourced | sourcing | purchased | received | ready
+  fabricStatus   String?
+  fabricNotes    String?
+
+  // ── Production key dates (ORD-05) ──
+  productionStart    DateTime?
+  firstFitting       DateTime?
+  finalFitting       DateTime?
+  expectedCompletion DateTime?
+  collectionDate     DateTime?
+
+  // ── Pricing (ORD-06). Money is stored in minor units (kobo, pesewas…). ──
+  currency        String?
+  totalPrice      Int?
+  depositRequired Int?
+  depositDueDate  DateTime?
+
+  publishedAt      DateTime?
+  /// not_sent | sent | failed
+  invitationStatus String    @default("not_sent")
+  invitationSentAt DateTime?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -165,12 +207,117 @@ model Order {
   customerId String
   customer   Customer @relation(fields: [customerId], references: [id])
 
+  garments       Garment[]
+  files          OrderFile[]
+  stages         ProductionStage[]
+  payments       Payment[]
   accessTokens   CustomerAccessToken[]
   portalSessions CustomerPortalSession[]
 
+  @@unique([businessId, reference])
   @@index([businessId])
   @@index([customerId])
   @@index([businessId, status, updatedAt])
+}
+
+/// A garment inside an order (ORD-02).
+model Garment {
+  id          String  @id @default(cuid())
+  position    Int
+  name        String
+  category    String
+  type        String
+  quantity    Int     @default(1)
+  price       Int?
+  description String?
+
+  orderId String
+  order   Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  files   OrderFile[]
+
+  @@index([orderId])
+}
+
+/// Versioned measurements (ORD-03). Saving creates a new version; orders keep
+/// the version they were made with.
+model MeasurementProfile {
+  id        String   @id @default(cuid())
+  version   Int
+  /// JSON object of measurement key → value in centimetres.
+  values    String
+  /// Unit the designer entered them in: in | cm
+  unit      String   @default("in")
+  notes     String?
+  createdAt DateTime @default(now())
+
+  customerId String
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  orders     Order[]
+
+  @@unique([customerId, version])
+}
+
+/// Design references and documents (ORD-04). Bytes live in object storage.
+model OrderFile {
+  id                String   @id @default(cuid())
+  /// image | document
+  kind              String
+  title             String
+  description       String?
+  /// customer | business
+  visibility        String   @default("customer")
+  fileName          String
+  mime              String
+  size              Int
+  storageKey        String
+  version           Int      @default(1)
+  approvalRequested Boolean  @default(false)
+  /// null | awaiting | approved | changes_requested
+  approvalStatus    String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  orderId   String
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  garmentId String?
+  garment   Garment? @relation(fields: [garmentId], references: [id], onDelete: SetNull)
+
+  @@index([orderId])
+}
+
+/// Production stage (ORD-05).
+model ProductionStage {
+  id           String    @id @default(cuid())
+  position     Int
+  name         String
+  /// not_started | in_progress | completed | on_hold | skipped
+  status       String    @default("not_started")
+  expectedDate DateTime?
+  completedAt  DateTime?
+  visible      Boolean   @default(true)
+  note         String?
+
+  orderId String
+  order   Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+}
+
+/// Payment record (ORD-06). Corrections add entries; history isn't edited.
+model Payment {
+  id         String   @id @default(cuid())
+  amount     Int
+  receivedAt DateTime
+  method     String
+  /// payment | overpayment | correction
+  kind       String   @default("payment")
+  note       String?
+  createdAt  DateTime @default(now())
+
+  orderId String
+  order   Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
 }
 
 /// Hashed, order-scoped invitation credential (PRD BE-01).

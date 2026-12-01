@@ -1,0 +1,36 @@
+/* Focused order-creation layout (Figma ORD-01 … ORD-07). */
+.page { min-height: 100dvh; padding: 28px 40px 64px; background: #fafafa; }
+
+.topBar { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 44px; }
+.workspace { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.logo { font-family: var(--font-logo-family); font-style: italic; font-size: 32px; line-height: 1; color: var(--color-black); }
+.rule { width: 1px; height: 20px; background: #e0e0e0; flex-shrink: 0; }
+.workspaceName { font-size: 14px; font-weight: 600; line-height: 1.3; color: var(--color-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.right { display: flex; align-items: center; gap: 16px; }
+.autosave { display: flex; align-items: center; gap: 8px; }
+.saveText { font-size: 13px; line-height: 1.25; color: var(--color-subtle); white-space: nowrap; }
+.offline { font-size: 13px; line-height: 1.25; color: var(--color-danger-text); white-space: nowrap; }
+
+.progress { display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 640px; margin: 40px auto 0; }
+.progressLabels { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; line-height: 1.25; }
+.progressCurrent { font-weight: 500; color: var(--color-ink); }
+.progressNext { color: var(--color-subtle); }
+.bars { display: flex; gap: 4px; }
+.bar, .barDone, .barCurrent, .barError { flex: 1; height: 4px; border-radius: 2px; background: var(--color-border); }
+.barDone { background: var(--color-ink); }
+.barCurrent { background: var(--color-muted); }
+.barError { background: var(--color-danger); }
+
+.content { display: flex; flex-direction: column; gap: 24px; width: 100%; max-width: 640px; margin: 32px auto 0; }
+.header { display: flex; flex-direction: column; gap: 8px; }
+.title { font-size: 32px; font-weight: 600; line-height: 1.21; color: var(--color-black); }
+.title:focus { outline: none; }
+.lead { font-size: 16px; line-height: 1.4; color: #858585; }
+
+.actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding-top: 4px; }
+
+@media (max-width: 767px) {
+  .page { padding: 20px 20px 48px; }
+  .autosave { display: none; }
+  .title { font-size: 26px; }
+}

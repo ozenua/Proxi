@@ -1,4 +1,3 @@
-import { randomInt } from "node:crypto";
 import { Prisma, type Customer, type Order } from "@prisma/client";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
@@ -159,11 +158,6 @@ export function orderRoutes({ db }: Deps) {
       return ok(request, { order: orderView(order, order.customer) });
     });
 
-    app.get("/orders/:orderId/draft", async (request) => {
-      const order = await findDraft(request);
-      return ok(request, { order: orderView(order, order.customer), customer: customerView(order.customer) });
-    });
-
     /** Edit step 1 of an existing draft (back navigation / resume). */
     app.put("/orders/:orderId/draft/customer", async (request) => {
       const draft = await findDraft(request);
@@ -243,10 +237,12 @@ function customerData(input: CustomerInput) {
   };
 }
 
-/** Human-friendly unique reference, e.g. PX-482913. Retries on collision. */
+/** Next per-workspace reference: ORD-0001, ORD-0002, … Retries on a race. */
 async function createDraft(tx: Tx, businessId: string, customerId: string) {
-  for (let attempt = 0; attempt < 5; attempt++) {
-    const reference = `PX-${randomInt(0, 1_000_000).toString().padStart(6, "0")}`;
+  const existing = await tx.order.findMany({ where: { businessId, reference: { startsWith: "ORD-" } }, select: { reference: true } });
+  let next = existing.reduce((max, o) => Math.max(max, Number(o.reference.slice(4)) || 0), 0) + 1;
+  for (let attempt = 0; attempt < 5; attempt++, next++) {
+    const reference = `ORD-${String(next).padStart(4, "0")}`;
     try {
       return await tx.order.create({
         data: { businessId, customerId, reference, status: "draft", stepsDone: 1 },

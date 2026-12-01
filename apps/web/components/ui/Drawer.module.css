@@ -1,0 +1,35 @@
+.drawer {
+  position: fixed;
+  inset: 0 0 0 auto;
+  width: min(520px, 100vw);
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: #fff;
+  color: inherit;
+}
+.drawer::backdrop { background: rgba(0, 0, 0, 0.4); }
+.drawer[open] { animation: slide 180ms ease-out; }
+@keyframes slide { from { transform: translateX(24px); opacity: 0; } }
+.panel { display: flex; flex-direction: column; gap: 20px; min-height: 100%; padding: 32px; }
+.header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.title { font-size: 24px; font-weight: 600; line-height: 1.21; color: var(--color-black); }
+.close {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1.5px solid var(--color-subtle);
+  border-radius: 50%;
+  background: none;
+  font-size: 18px;
+  line-height: 1;
+  color: var(--color-muted);
+  cursor: pointer;
+}
+.close:hover { border-color: var(--color-ink); color: var(--color-ink); }
+@media (max-width: 767px) { .panel { padding: 24px 20px; } }

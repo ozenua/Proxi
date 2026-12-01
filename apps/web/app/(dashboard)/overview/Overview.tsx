@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { api, ApiError } from "@/lib/api";
+import { resumeHref } from "@/lib/order-flow";
 import { orderTitle, timeAgo, type OrderSummary, type Overview as OverviewData } from "@/lib/orders";
 import { OrdersTable } from "../OrdersTable";
 import t from "../orders.module.css";
@@ -188,7 +189,7 @@ function DraftCard({ draft, first, onDeleted }: { draft: OrderSummary; first?: b
         </div>
       </div>
       <div className={s.actions}>
-        <ButtonLink href={`/orders/new?draft=${draft.id}`}>Resume draft</ButtonLink>
+        <ButtonLink href={resumeHref(draft)}>Resume draft</ButtonLink>
         <Button type="button" variant="ghost" onClick={() => setConfirm(true)}>
           Delete draft
         </Button>

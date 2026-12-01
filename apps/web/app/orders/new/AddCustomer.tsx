@@ -12,6 +12,8 @@ import { Toggle } from "@/components/ui/Toggle";
 import { api, ApiError, NETWORK_ERROR, type AuthResult } from "@/lib/api";
 import { formatPhone, groupDigits, phoneError, type CustomerDetails, type ExistingCustomer, type OrderSummary, type Overview } from "@/lib/orders";
 import { initials, type SetupState } from "@/lib/setup";
+import type { DraftOrder } from "@/lib/order-flow";
+import { continueTo } from "../[id]/useStepState";
 import s from "./add-customer.module.css";
 
 const STEPS = 7;
@@ -94,7 +96,7 @@ export function AddCustomer() {
   const [ready, setReady] = useState(false);
   const [workspaceName, setWorkspaceName] = useState("");
   const [firstCustomer, setFirstCustomer] = useState(false);
-  const [draft, setDraft] = useState<OrderSummary | null>(null);
+  const [draft, setDraft] = useState<{ reference: string } | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [fields, setFields] = useState<Fields>(EMPTY);
@@ -127,8 +129,8 @@ export function AddCustomer() {
 
         let initial: Fields = EMPTY;
         if (draftId) {
-          const res = await api<{ order: OrderSummary; customer: CustomerDetails }>(`/orders/${draftId}/draft`);
-          setDraft(res.order);
+          const res = await api<DraftOrder>(`/orders/${draftId}/draft`);
+          setDraft({ reference: res.reference });
           initial = fromCustomer(res.customer);
           setCustomerId(res.customer.id);
         }
@@ -249,17 +251,17 @@ export function AddCustomer() {
     setSubmitting(mode);
     setSave("saving");
     try {
+      let orderId = draftId;
       if (draftId) {
         await api(`/orders/${draftId}/draft/customer`, { method: "PUT", body: { customer: payload() } });
       } else {
-        await api<{ order: OrderSummary }>("/orders/drafts", {
+        const res = await api<{ order: OrderSummary }>("/orders/drafts", {
           body: { customer: payload(), customer_id: customerId, allow_duplicate: dismissedEmail === fields.email.trim().toLowerCase() },
         });
+        orderId = res.order.id;
       }
       sessionStorage.removeItem(localKey);
-      // Order details (ORD-02) is the next step; until it's built the draft
-      // waits on the overview, ready to resume.
-      router.push("/overview");
+      router.push(mode === "exit" ? "/overview" : continueTo(orderId!, "details"));
     } catch (err) {
       setSubmitting(null);
       if (err instanceof ApiError && err.code === NETWORK_ERROR) {
@@ -448,7 +450,7 @@ export function AddCustomer() {
   );
 }
 
-function SaveStatus({ state, draft }: { state: SaveState; draft: OrderSummary | null }) {
+function SaveStatus({ state, draft }: { state: SaveState; draft: { reference: string } | null }) {
   if (state === "offline") return <span className={s.offline}>Offline · kept on this device</span>;
   if (state === "saving" || state === "pending") return <span className={s.saveText}>Saving…</span>;
   if (state === "saved") return <span className={s.saveText}>Saved just now</span>;

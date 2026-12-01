@@ -2,15 +2,17 @@ import { PrismaClient } from "@prisma/client";
 import { buildApp } from "../src/app.js";
 import { loadEnv } from "../src/env.js";
 import { memoryMailer } from "../src/lib/mailer.js";
+import { memoryStorage } from "../src/lib/storage.js";
 
 export const db = new PrismaClient();
 export const ORIGIN = "http://localhost:3000";
 
 export async function makeApp() {
   const mailer = memoryMailer();
+  const storage = memoryStorage();
   const env = loadEnv({ ...process.env, NODE_ENV: "test" });
-  const app = await buildApp({ db, mailer, env });
-  return { app, mailer };
+  const app = await buildApp({ db, mailer, env, storage });
+  return { app, mailer, storage };
 }
 
 export async function resetDb() {
@@ -18,7 +20,12 @@ export async function resetDb() {
     db.activityEvent.deleteMany(),
     db.customerPortalSession.deleteMany(),
     db.customerAccessToken.deleteMany(),
+    db.payment.deleteMany(),
+    db.productionStage.deleteMany(),
+    db.orderFile.deleteMany(),
+    db.garment.deleteMany(),
     db.order.deleteMany(),
+    db.measurementProfile.deleteMany(),
     db.customer.deleteMany(),
     db.passwordResetToken.deleteMany(),
     db.userSession.deleteMany(),

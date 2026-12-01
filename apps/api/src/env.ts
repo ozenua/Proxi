@@ -13,6 +13,12 @@ const schema = z.object({
     .optional()
     .transform((v) => (v ? Number(v) : null))
     .pipe(z.number().int().positive().nullable()),
+  /** Where uploaded files are kept in development (object storage later). */
+  STORAGE_DIR: z.string().default(".storage"),
+  /** Resend API key. Leave empty locally to print emails to the console. */
+  RESEND_API_KEY: z.string().optional().transform((v) => v?.trim() || null),
+  /** Sender address; the domain must be verified in Resend. */
+  MAIL_FROM: z.string().default("Proxi <onboarding@resend.dev>"),
   NODE_ENV: z.string().default("development"),
 });
 

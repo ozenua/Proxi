@@ -1,10 +1,12 @@
 import { buildApp } from "./app.js";
 import { loadEnv } from "./env.js";
 import { prisma } from "./lib/db.js";
-import { consoleMailer } from "./lib/mailer.js";
+import { mailerFromEnv } from "./lib/mailer.js";
+import { localStorage } from "./lib/storage.js";
 
 const env = loadEnv();
-const app = await buildApp({ db: prisma, mailer: consoleMailer, env });
+console.info(env.RESEND_API_KEY ? `Email: sending with Resend from ${env.MAIL_FROM}` : "Email: RESEND_API_KEY not set — emails are printed here");
+const app = await buildApp({ db: prisma, mailer: mailerFromEnv(env), env, storage: localStorage(env.STORAGE_DIR) });
 
 try {
   await app.listen({ port: env.PORT, host: "0.0.0.0" });

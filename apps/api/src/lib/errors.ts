@@ -22,6 +22,7 @@ export const ERROR_CODES = {
   NOT_IMPLEMENTED: 501,
   // Customers & orders
   CUSTOMER_EXISTS: 409,
+  OVERPAYMENT_UNCONFIRMED: 409,
   // Customer access (PRD §33)
   INVALID_ACCESS_LINK: 401,
   ACCESS_REVOKED: 401,

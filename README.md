@@ -1,8 +1,8 @@
 # Proxi
 
 Customer relationship and order collaboration platform for fashion designers.
-See the PRD for product scope. This repository currently contains the
-**authentication slice** and **workspace onboarding**:
+This repository contains designer authentication, workspace onboarding, a
+dashboard and order-creation flow, and customer access links:
 
 - **Designer workspace auth** (from Figma "Section 1"): sign up with email
   verification code, account details with password strength, log in with
@@ -10,11 +10,12 @@ See the PRD for product scope. This repository currently contains the
 - **Onboarding — "Complete setup"** (Figma "Section 1"): business profile,
   brand identity (logo upload, colour, portal preview), workspace preferences,
   "Ready to go", and a skip-setup confirmation. Every step is optional.
-- **Dashboard** (Figma ORD-00 / ORD-01): overview (first-time welcome, draft
-  recovery with delete confirmation, summary + recent orders), all orders
-  (status filter, search, paging), and step 1 of order creation — add a
-  customer, with duplicate detection by email, international phone input and
-  offline-safe autosave on the device. Steps 2–7 aren't built yet.
+- **Dashboard & order creation** (Figma ORD-00 … ORD-08): overview, all orders,
+  and the full 7-step order flow — customer, order details & garments,
+  measurements (versioned profiles, in/cm, plausibility checks), design
+  references & fabric (uploads with progress, visibility, approval requests),
+  production timeline, pricing & payments, review with a "what the customer
+  will see" audit, then publish and share (link + invitation email).
 - **Customer access links** (PRD FE-01 / BE-01): hashed, order-scoped,
   revocable invitation links exchanged for a short-lived HttpOnly session.
 
@@ -32,7 +33,7 @@ Requires Node 20+.
 
 ```bash
 npm install
-cp apps/api/.env.example apps/api/.env        # already done on first scaffold
+cp apps/api/.env.example apps/api/.env
 cp apps/web/.env.example apps/web/.env.local
 npm run db:migrate                            # creates apps/api/prisma/dev.db
 npm run db:seed                               # demo designer + a customer link
@@ -44,6 +45,13 @@ sign-up code, reset link and customer invitation link appear there.
 
 Seeded designer login: `demo@proxi.test` / `Proxi-demo-2026!`.
 The seed also prints a customer link such as `http://localhost:3000/access#…`.
+
+## Configuration
+
+The API reads `apps/api/.env`; the web app reads `apps/web/.env.local`. Start
+from the checked-in `.env.example` files and keep real credentials in local
+environment files, not in Git. For deployments, provide the equivalent
+environment variables through your hosting provider.
 
 ## Scripts
 
@@ -100,6 +108,26 @@ Dashboard — `/api/v1` (designer session required; scoped to the designer's bus
 | GET | `/orders/:id/draft` | Draft + its customer (resume) |
 | PUT | `/orders/:id/draft/customer` | Edit step 1 of a draft |
 | DELETE | `/orders/:id` | Drafts only; the customer is kept |
+
+Order flow — `/api/v1/orders/:id` (drafts only unless noted)
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/draft` | Everything in the draft, plus the customer's latest measurement profile |
+| PUT | `/draft/details` | Name, per-workspace reference (`ORD-0001`, unique per workspace), occasion, garments (ids kept stable) |
+| PUT | `/draft/measurements` | `now` (creates/updates a profile version), `existing` (customer's own profile only) or `later` |
+| POST | `/files` | Raw PNG/JPG/WebP/PDF ≤ 10 MB, checked by magic bytes; `?garment_id=` |
+| PATCH / DELETE | `/files/:fileId` | Title, description, visibility, approval request (customer-visible files only) |
+| PUT / GET | `/files/:fileId/content` | Upload a new version (resets approval) / download (any status) |
+| PUT | `/draft/fabric` | Optional fabric details, or `null` |
+| PUT | `/draft/production` | Key dates (completion can't precede start) and stages |
+| PUT | `/draft/pricing` | Total, deposit, payments (minor units). Overpayment needs `confirm_overpayment` |
+| POST | `/publish` | Atomic: order + approvals + secure link. Returns the link once; optional email |
+| GET | `/published` | Share-page summary (published orders) |
+| POST | `/invitation` | Email the link — only if it's this order's active link |
+
+Uploaded files live in `apps/api/.storage` in development (`STORAGE_DIR`);
+the storage interface is ready for an object store such as Cloudflare R2.
 
 Drafts never get a customer link: issuing one returns `409`, and an old link
 can't open a draft.

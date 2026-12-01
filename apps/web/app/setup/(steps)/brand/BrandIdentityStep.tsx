@@ -157,7 +157,9 @@ function LogoField({ error, onError }: { error?: string; onError: (msg?: string)
   const [dragging, setDragging] = useState(false);
   const [dims, setDims] = useState<string | null>(null);
 
-  useEffect(() => setDims(null), [logo?.url]);
+  useEffect(() => {
+    setDims(null);
+  }, [logo?.url]);
 
   async function upload(file: File) {
     onError(undefined);
