@@ -1,0 +1,80 @@
+.field {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  height: 64px;
+  padding: 0 24px;
+  background: #fff;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+  cursor: text;
+}
+.field:focus-within { border-color: var(--color-ink); box-shadow: inset 0 0 0 0.5px var(--color-ink); }
+.invalid, .invalid:focus-within { border-color: var(--color-danger); box-shadow: none; }
+.invalid:focus-within { box-shadow: inset 0 0 0 0.5px var(--color-danger); }
+.disabled { background: var(--color-disabled-bg); border-color: var(--color-disabled-border); cursor: not-allowed; }
+
+.leading { width: 24px; height: 24px; flex-shrink: 0; }
+
+.control { position: relative; flex: 1; min-width: 0; height: 100%; }
+
+.input {
+  position: absolute;
+  left: 0; right: 0;
+  top: 31px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 20px;
+  color: var(--color-ink);
+}
+.input:focus-visible { outline: none; }
+.input:disabled { color: var(--color-disabled-value); -webkit-text-fill-color: var(--color-disabled-value); cursor: not-allowed; }
+/* Hide the native reveal control; we provide our own. */
+.input::-ms-reveal { display: none; }
+
+.label {
+  position: absolute;
+  left: 0;
+  top: 14px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 15px;
+  color: var(--color-subtle);
+  pointer-events: none;
+  white-space: nowrap;
+  transition: top 120ms ease, font-size 120ms ease, transform 120ms ease;
+}
+.invalid .label { color: var(--color-danger); }
+
+/* Empty + unfocused: the label sits where the value goes, like a placeholder. */
+.input:placeholder-shown:not(:focus) + .label {
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 16px;
+  line-height: 20px;
+}
+
+.trailing {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-right: -12px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.trailing img { width: 20px; height: 20px; }
+.trailing[aria-pressed="true"] img { opacity: 0.45; }
+.trailing:disabled { cursor: not-allowed; }

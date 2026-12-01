@@ -1,0 +1,191 @@
+// Proxi data model — authentication slice.
+//
+// SQLite is used for local development. String columns stand in for enums so
+// the same schema runs on SQLite and PostgreSQL; allowed values are enforced
+// in application code (see src/lib/constants.ts).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Designer workspace ──────────────────────────────────────────────────────
+
+model Business {
+  id        String   @id @default(cuid())
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users     User[]
+  customers Customer[]
+  orders    Order[]
+}
+
+model User {
+  id               String    @id @default(cuid())
+  email            String    @unique // stored lower-cased
+  firstName        String
+  lastName         String
+  passwordHash     String
+  emailVerifiedAt  DateTime
+  failedLoginCount Int       @default(0)
+  lockedUntil      DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  businessId String
+  business   Business @relation(fields: [businessId], references: [id])
+
+  sessions       UserSession[]
+  passwordResets PasswordResetToken[]
+
+  @@index([businessId])
+}
+
+/// Sign-up email verification. One row per code sent.
+/// After the code is verified, `ticketHash` authorises the final
+/// account-details step for a short window.
+model EmailVerification {
+  id           String    @id @default(cuid())
+  email        String
+  codeHash     String
+  attemptsLeft Int
+  expiresAt    DateTime
+  verifiedAt   DateTime?
+  ticketHash   String?   @unique
+  ticketExpiresAt DateTime?
+  consumedAt   DateTime?
+  createdAt    DateTime  @default(now())
+
+  @@index([email, createdAt])
+}
+
+model UserSession {
+  id         String    @id @default(cuid())
+  tokenHash  String    @unique
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  lastSeenAt DateTime  @default(now())
+  userAgent  String?
+  createdAt  DateTime  @default(now())
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+// ─── Customer portal access ──────────────────────────────────────────────────
+
+model Customer {
+  id        String   @id @default(cuid())
+  firstName String
+  lastName  String?
+  email     String
+  createdAt DateTime @default(now())
+
+  businessId String
+  business   Business @relation(fields: [businessId], references: [id])
+
+  orders       Order[]
+  accessTokens CustomerAccessToken[]
+
+  @@index([businessId])
+}
+
+model Order {
+  id        String   @id @default(cuid())
+  reference String   @unique
+  title     String?
+  /// active | completed | archived | restricted
+  status    String   @default("active")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  businessId String
+  business   Business @relation(fields: [businessId], references: [id])
+  customerId String
+  customer   Customer @relation(fields: [customerId], references: [id])
+
+  accessTokens   CustomerAccessToken[]
+  portalSessions CustomerPortalSession[]
+
+  @@index([businessId])
+  @@index([customerId])
+}
+
+/// Hashed, order-scoped invitation credential (PRD BE-01).
+model CustomerAccessToken {
+  id         String    @id @default(cuid())
+  tokenHash  String    @unique
+  /// active | revoked
+  status     String    @default("active")
+  expiresAt  DateTime?
+  lastUsedAt DateTime?
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
+
+  orderId    String
+  order      Order    @relation(fields: [orderId], references: [id])
+  customerId String
+  customer   Customer @relation(fields: [customerId], references: [id])
+
+  sessions CustomerPortalSession[]
+
+  @@index([orderId])
+}
+
+/// Short-lived, order-scoped customer session exchanged from an access token.
+model CustomerPortalSession {
+  id        String    @id @default(cuid())
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  orderId       String
+  order         Order               @relation(fields: [orderId], references: [id])
+  accessTokenId String
+  accessToken   CustomerAccessToken @relation(fields: [accessTokenId], references: [id])
+
+  @@index([orderId])
+}
+
+// ─── Audit ───────────────────────────────────────────────────────────────────
+
+/// Append-only activity/audit record (PRD BE-14). Never store raw tokens here.
+model ActivityEvent {
+  id              String   @id @default(cuid())
+  eventType       String
+  actorType       String // user | customer | system | anonymous
+  actorId         String?
+  businessId      String?
+  orderId         String?
+  entityType      String?
+  entityId        String?
+  /// JSON-encoded, non-sensitive context
+  metadata        String?
+  customerVisible Boolean  @default(false)
+  createdAt       DateTime @default(now())
+
+  @@index([orderId, createdAt])
+  @@index([businessId, createdAt])
+}

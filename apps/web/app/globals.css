@@ -1,0 +1,76 @@
+/* Proxi design tokens — from the Figma "Proxi/*" text styles and auth screens. */
+:root {
+  /* Ink */
+  --color-black: #000;
+  --color-ink: #111;
+  --color-muted: #666;
+  --color-heading-muted: #8a8a8a;
+  --color-subtle: #999;
+  --color-disabled-text: #a3a3a3;
+  --color-disabled-value: #b3b3b3;
+
+  /* Surfaces & lines */
+  --color-bg: #fff;
+  --color-border: #e6e6e6;
+  --color-border-filled: #cfcfcf;
+  --color-disabled-bg: #f2f2f2;
+  --color-disabled-border: #ededed;
+
+  /* Status */
+  --color-danger: #e5484d;
+  --color-danger-text: #c9353a;
+  --color-danger-bg: #fdecec;
+  --color-success: #1f9d55;
+  --color-success-text: #1f7a45;
+  --color-success-bg: #e7f6ec;
+  --color-warning: #b26a00;
+
+  /* Shape */
+  --radius-pill: 32px;
+  --radius-box: 20px;
+  --radius-bar: 2px;
+
+  /* Type: every Proxi style uses -2% tracking */
+  --font-sans: var(--font-inter), "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --tracking: -0.02em;
+
+  --content-width: 560px;
+  --focus-ring: 0 0 0 3px rgba(17, 17, 17, 0.12);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body { margin: 0; padding: 0; }
+
+body {
+  background: var(--color-bg);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  letter-spacing: var(--tracking);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+h1, h2, h3, p { margin: 0; }
+
+button, input { font: inherit; letter-spacing: inherit; color: inherit; }
+
+a { color: inherit; }
+
+:focus-visible { outline: 2px solid var(--color-ink); outline-offset: 2px; }
+
+.visually-hidden {
+  position: absolute !important;
+  width: 1px; height: 1px;
+  padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0);
+  white-space: nowrap; border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

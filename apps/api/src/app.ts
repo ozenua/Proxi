@@ -1,0 +1,79 @@
+import cookie from "@fastify/cookie";
+import rateLimit from "@fastify/rate-limit";
+import Fastify, { type FastifyError } from "fastify";
+import type { Env } from "./env.js";
+import { authRoutes } from "./auth/routes.js";
+import { customerAccessRoutes } from "./customer-access/routes.js";
+import type { Db } from "./lib/db.js";
+import { AppError } from "./lib/errors.js";
+import { randomToken } from "./lib/crypto.js";
+import type { Mailer } from "./lib/mailer.js";
+import { originCheck } from "./plugins/origin-check.js";
+
+export type Deps = { db: Db; mailer: Mailer; env: Env };
+
+export async function buildApp(deps: Deps) {
+  const app = Fastify({
+    logger:
+      deps.env.NODE_ENV === "test"
+        ? false
+        : {
+            // Never log bodies, cookies or auth headers: they carry tokens.
+            redact: ["req.headers.cookie", "req.headers.authorization", 'res.headers["set-cookie"]'],
+          },
+    genReqId: () => `req_${randomToken(9)}`,
+    trustProxy: true,
+    bodyLimit: 64 * 1024,
+  });
+
+  await app.register(cookie);
+  await app.register(rateLimit, {
+    global: false,
+    errorResponseBuilder: (_req, ctx) =>
+      new AppError("RATE_LIMITED", "Too many requests. Please wait a moment and try again.", {
+        retry_after_seconds: Math.ceil(ctx.ttl / 1000),
+      }),
+  });
+  app.addHook("onRequest", originCheck(deps.env.WEB_ORIGIN));
+
+  // Security headers for every API response (PRD BE-17: referrer/cache/noindex).
+  app.addHook("onSend", async (_req, reply) => {
+    reply.header("Cache-Control", "no-store");
+    reply.header("Referrer-Policy", "no-referrer");
+    reply.header("X-Robots-Tag", "noindex, nofollow");
+    reply.header("X-Content-Type-Options", "nosniff");
+  });
+
+  app.setErrorHandler((err: FastifyError | AppError, request, reply) => {
+    if (err instanceof AppError) {
+      return reply.status(err.status).send({
+        error: { code: err.code, message: err.message, details: err.details },
+        meta: { request_id: request.id },
+      });
+    }
+    if ((err as FastifyError).validation || (err as FastifyError).statusCode === 400) {
+      return reply.status(400).send({
+        error: { code: "VALIDATION_ERROR", message: "The request could not be read.", details: {} },
+        meta: { request_id: request.id },
+      });
+    }
+    request.log.error({ err }, "unhandled error");
+    return reply.status(500).send({
+      error: { code: "INTERNAL_ERROR", message: "Something went wrong on our side. Please try again.", details: {} },
+      meta: { request_id: request.id },
+    });
+  });
+
+  app.setNotFoundHandler((request, reply) =>
+    reply.status(404).send({
+      error: { code: "RESOURCE_NOT_FOUND", message: "Not found.", details: {} },
+      meta: { request_id: request.id },
+    }),
+  );
+
+  app.get("/api/v1/health", async () => ({ data: { ok: true } }));
+  await app.register(authRoutes(deps), { prefix: "/api/v1/auth" });
+  await app.register(customerAccessRoutes(deps), { prefix: "/api/v1" });
+
+  return app;
+}
