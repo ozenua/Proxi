@@ -136,6 +136,8 @@ model Customer {
   whatsapp  String?
   /// Private to the studio; never shown in the customer portal.
   notes     String?
+  /// Archived customers leave the directory but keep their orders and history.
+  archivedAt DateTime?
   createdAt DateTime @default(now())
   updatedAt DateTime @default(now()) @updatedAt
 
@@ -157,8 +159,14 @@ model Order {
   /// Order name, e.g. "Adaeze’s wedding outfits".
   title     String?
   occasion  String?
+  /// Designer-written summary of the order (workspace only).
+  description String?
   /// draft | active | completed | archived | restricted
   status    String  @default("active")
+  /// Status to restore when an archived order is brought back.
+  statusBeforeArchive String?
+  archivedAt          DateTime?
+  completedAt         DateTime?
   /// Order-creation steps finished so far (of 7). Only meaningful for drafts.
   stepsDone Int     @default(0)
 
@@ -203,11 +211,15 @@ model Order {
   fulfillmentDate         DateTime?
   fulfillmentWindow       String?
   fulfillmentAddress      String?
+  /// The designer chooses whether the address/location is shown to the customer.
+  fulfillmentAddressVisible Boolean @default(true)
   fulfillmentInstructions String?
   trackingReference       String?
   receiptConfirmedAt      DateTime?
   /// When the customer last opened Conversations (for unread counts).
   customerReadMessagesAt  DateTime?
+  /// When a designer last opened the order's conversation (unread customer messages).
+  designerReadMessagesAt  DateTime?
 
   publishedAt      DateTime?
   /// not_sent | sent | failed
@@ -252,11 +264,16 @@ model Garment {
   quantity    Int     @default(1)
   price       Int?
   description String?
+  /// Garments with history are archived, never deleted.
+  archivedAt  DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @default(now()) @updatedAt
 
   orderId     String
   order       Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
   files       OrderFile[]
   adjustments Adjustment[]
+  fittings    Fitting[]
 
   @@index([orderId])
 }
@@ -299,7 +316,10 @@ model OrderFile {
   approvalStatus    String?
   /// Customer-visible note from the designer for this version.
   designerNote      String?
+  /// Designer-only note; never sent to the customer.
+  internalNote      String?
   responses         DesignResponse[]
+  versions          FileVersion[]
   createdAt         DateTime         @default(now())
   updatedAt         DateTime         @updatedAt
 
@@ -309,6 +329,25 @@ model OrderFile {
   garment   Garment? @relation(fields: [garmentId], references: [id], onDelete: SetNull)
 
   @@index([orderId])
+}
+
+/// One immutable uploaded revision of an OrderFile. The OrderFile row points
+/// at the current version; earlier versions and their bytes are kept.
+model FileVersion {
+  id         String   @id @default(cuid())
+  version    Int
+  fileName   String
+  mime       String
+  size       Int
+  storageKey String
+  /// Customer-visible note sent with this version.
+  note       String?
+  createdAt  DateTime @default(now())
+
+  fileId String
+  file   OrderFile @relation(fields: [fileId], references: [id], onDelete: Cascade)
+
+  @@unique([fileId, version])
 }
 
 /// Production stage (ORD-05).
@@ -325,6 +364,9 @@ model ProductionStage {
   note           String?
   /// Customer-visible update shown on the portal timeline.
   customerUpdate String?
+  description    String?
+  /// Why the stage is on hold or skipped (designer-only).
+  holdReason     String?
 
   orderId String
   order   Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
@@ -338,8 +380,13 @@ model Payment {
   amount     Int
   receivedAt DateTime
   method     String
-  /// payment | overpayment | correction
+  /// payment | overpayment | correction | refund. Corrections and refunds are
+  /// new rows (negative for money going back); earlier rows are never edited.
   kind       String   @default("payment")
+  /// The payment a correction or refund relates to.
+  correctsId String?
+  /// Idempotency key from the designer's form so a double submit records once.
+  clientKey  String?
   /// Designer-only note.
   note       String?
   /// Customer-visible reference, e.g. a transfer ID.
@@ -349,6 +396,7 @@ model Payment {
   orderId String
   order   Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
+  @@unique([orderId, clientKey])
   @@index([orderId])
 }
 
@@ -381,10 +429,13 @@ model CustomerPortalSession {
   revokedAt DateTime?
   createdAt DateTime  @default(now())
 
+  /// A designer's read-only preview of the portal: no customer link, no actions.
+  preview       Boolean             @default(false)
+
   orderId       String
   order         Order               @relation(fields: [orderId], references: [id])
-  accessTokenId String
-  accessToken   CustomerAccessToken @relation(fields: [accessTokenId], references: [id])
+  accessTokenId String?
+  accessToken   CustomerAccessToken? @relation(fields: [accessTokenId], references: [id])
 
   @@index([orderId])
 }
@@ -526,11 +577,15 @@ model Fitting {
   /// scheduled | completed | cancelled
   status       String   @default("scheduled")
   visible      Boolean  @default(true)
+  /// Designer-only note; customers see title, time, location and instructions.
+  internalNote String?
   createdAt    DateTime @default(now())
+  updatedAt    DateTime @default(now()) @updatedAt
 
   orderId     String
   order       Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
   adjustments Adjustment[]
+  garments    Garment[]
 
   @@index([orderId, startsAt])
 }
@@ -541,6 +596,9 @@ model FulfillmentIssue {
   description String
   /// open | resolved
   status      String   @default("open")
+  /// Designer's response when resolving (shown to the customer).
+  resolution  String?
+  resolvedAt  DateTime?
   createdAt   DateTime @default(now())
 
   orderId     String

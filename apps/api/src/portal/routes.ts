@@ -34,7 +34,7 @@ export function portalRoutes({ db, mailer, env, storage }: Deps & { storage: Sto
       const id = orderId(request);
       const [order, garments, files, stages, fittings, messages, adjustments, payments] = await Promise.all([
         loadOrder(request),
-        db.garment.findMany({ where: { orderId: id }, orderBy: { position: "asc" } }),
+        db.garment.findMany({ where: { orderId: id, archivedAt: null }, orderBy: { position: "asc" } }),
         db.orderFile.findMany({ where: { orderId: id, visibility: "customer" }, orderBy: { createdAt: "asc" } }),
         db.productionStage.findMany({ where: { orderId: id }, orderBy: { position: "asc" } }),
         db.fitting.findMany({ where: { orderId: id, visible: true, status: "scheduled", startsAt: { gte: new Date() } }, orderBy: { startsAt: "asc" }, take: 3 }),
@@ -111,7 +111,7 @@ export function portalRoutes({ db, mailer, env, storage }: Deps & { storage: Sto
       const id = orderId(request);
       const [order, garments, files, profile] = await Promise.all([
         db.order.findUniqueOrThrow({ where: { id }, include: { stages: true } }),
-        db.garment.findMany({ where: { orderId: id }, orderBy: { position: "asc" } }),
+        db.garment.findMany({ where: { orderId: id, archivedAt: null }, orderBy: { position: "asc" } }),
         db.orderFile.findMany({ where: { orderId: id, visibility: "customer", kind: "image" }, orderBy: { createdAt: "asc" } }),
         db.order.findUniqueOrThrow({ where: { id }, select: { measurementsVisible: true, measurementProfile: true } }),
       ]);
@@ -142,7 +142,7 @@ export function portalRoutes({ db, mailer, env, storage }: Deps & { storage: Sto
     app.get("/customer-portal/designs", async (request) => {
       const [files, garments] = await Promise.all([
         db.orderFile.findMany({ where: designQuery(request), orderBy: { updatedAt: "desc" }, include: { responses: { orderBy: { createdAt: "asc" } } } }),
-        db.garment.findMany({ where: { orderId: orderId(request) } }),
+        db.garment.findMany({ where: { orderId: orderId(request), archivedAt: null } }),
       ]);
       return ok(request, { designs: files.map((f) => ({ ...designSummary(f), garment: garments.find((g) => g.id === f.garmentId)?.name ?? null })) });
     });
@@ -253,7 +253,7 @@ export function portalRoutes({ db, mailer, env, storage }: Deps & { storage: Sto
         take: q.limit + 1,
         include: { attachments: true },
       });
-      if (!q.before) await db.order.update({ where: { id }, data: { customerReadMessagesAt: new Date() } });
+      if (!q.before && !request.portal!.preview) await db.order.update({ where: { id }, data: { customerReadMessagesAt: new Date() } });
       const more = rows.length > q.limit;
       return ok(request, { messages: rows.slice(0, q.limit).reverse().map(messageView), has_more: more });
     });
@@ -300,7 +300,7 @@ export function portalRoutes({ db, mailer, env, storage }: Deps & { storage: Sto
       const { fileId } = parse(z.object({ fileId: z.string().min(1).max(64) }), request.params);
       // Only attachments of this order: designer attachments are shared in the
       // conversation; business-only order files never come through here.
-      const a = await db.attachment.findFirst({ where: { id: fileId, orderId: orderId(request) } });
+      const a = await db.attachment.findFirst({ where: { id: fileId, orderId: orderId(request), OR: [{ uploadedBy: "customer" }, { messageId: { not: null } }] } });
       if (!a) throw new AppError("RESOURCE_NOT_FOUND", "File not found.");
       const bytes = await storage.get(a.storageKey);
       if (!bytes) throw new AppError("RESOURCE_NOT_FOUND", "File not found.");
@@ -472,7 +472,7 @@ export function portalRoutes({ db, mailer, env, storage }: Deps & { storage: Sto
     /** Audit the customer action and email the designer (never blocks the action). */
     async function record(request: FastifyRequest, eventType: string, entityId: string, summary: string) {
       const order = await db.order.findUniqueOrThrow({ where: { id: orderId(request) }, include: { customer: true, business: { include: { users: true } } } });
-      await audit(db, { eventType, actorType: "customer", actorId: order.customerId, businessId: order.businessId, orderId: order.id, entityId, customerVisible: true });
+      await audit(db, { eventType, actorType: "customer", actorId: order.customerId, businessId: order.businessId, orderId: order.id, entityId, customerVisible: true, metadata: { summary } });
       for (const user of order.business.users) {
         try {
           await mailer.send({
@@ -482,7 +482,7 @@ export function portalRoutes({ db, mailer, env, storage }: Deps & { storage: Sto
             customerName: order.customer.firstName,
             orderReference: order.reference,
             summary,
-            url: `${env.WEB_ORIGIN}/orders?q=${encodeURIComponent(order.reference)}`,
+            url: `${env.WEB_ORIGIN}/orders/${order.id}`,
           });
         } catch (err) {
           // BE-13: email failure must not roll back a committed customer action.
@@ -646,21 +646,22 @@ function adjustmentView(a: Prisma.AdjustmentGetPayload<{ include: { garment: tru
 }
 
 function fulfillmentView(
-  o: { fulfillmentMethod: string | null; fulfillmentStatus: string; fulfillmentDate: Date | null; fulfillmentWindow: string | null; fulfillmentAddress: string | null; fulfillmentInstructions: string | null; trackingReference: string | null; receiptConfirmedAt: Date | null; business: { phone: string | null } },
-  issues: Array<{ id: string; description: string; status: string; createdAt: Date }>,
+  o: { fulfillmentMethod: string | null; fulfillmentStatus: string; fulfillmentDate: Date | null; fulfillmentWindow: string | null; fulfillmentAddress: string | null; fulfillmentAddressVisible: boolean; fulfillmentInstructions: string | null; trackingReference: string | null; receiptConfirmedAt: Date | null; business: { phone: string | null } },
+  issues: Array<{ id: string; description: string; status: string; resolution: string | null; resolvedAt: Date | null; createdAt: Date }>,
 ) {
   return {
     method: o.fulfillmentMethod,
     status: o.fulfillmentStatus,
     date: iso(o.fulfillmentDate),
     window: o.fulfillmentWindow,
-    address: o.fulfillmentAddress,
+    // Shown only when the designer chose to share it.
+    address: o.fulfillmentAddressVisible ? o.fulfillmentAddress : null,
     instructions: o.fulfillmentInstructions,
     tracking_reference: o.trackingReference,
     contact_phone: o.business.phone,
     receipt_confirmed_at: o.receiptConfirmedAt?.toISOString() ?? null,
     // An open issue means the order isn't presented as successfully completed.
     open_issue: issues.some((i) => i.status === "open"),
-    issues: issues.map((i) => ({ id: i.id, description: i.description, status: i.status, created_at: i.createdAt.toISOString() })),
+    issues: issues.map((i) => ({ id: i.id, description: i.description, status: i.status, resolution: i.resolution, resolved_at: i.resolvedAt?.toISOString() ?? null, created_at: i.createdAt.toISOString() })),
   };
 }

@@ -32,6 +32,17 @@ export type Mail =
       /** One line, e.g. "approved Front sketch v2". Kept out of the subject. */
       summary: string;
       url: string;
+    }
+  | {
+      /** Tells the customer something changed on their order (PRD §26). */
+      kind: "customer_update";
+      to: string;
+      businessName: string;
+      customerName: string;
+      orderReference: string;
+      /** One customer-safe line, e.g. "shared a new design for your review". */
+      summary: string;
+      url: string;
     };
 
 export interface Mailer {

@@ -10,6 +10,8 @@ type Ctx = {
   refresh: () => Promise<void>;
   /** Call when any portal request fails; ends the portal on session errors. */
   handleError: (err: unknown) => string;
+  /** A designer's read-only preview: the server refuses every action. */
+  preview: boolean;
 };
 
 const PortalContext = createContext<Ctx | null>(null);
@@ -24,6 +26,7 @@ export function usePortal() {
 export function PortalProvider({ children }: { children: ReactNode }) {
   const [overview, setOverview] = useState<PortalOverview | null>(null);
   const [ended, setEnded] = useState<string | null>(null);
+  const [preview, setPreview] = useState(false);
 
   const handleError = useCallback((err: unknown) => {
     if (err instanceof ApiError && SESSION_ENDED[err.code]) {
@@ -44,6 +47,9 @@ export function PortalProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     void refresh();
+    api<{ session: { preview?: boolean } }>("/customer-portal/session")
+      .then((s) => setPreview(Boolean(s.session.preview)))
+      .catch(() => undefined);
   }, [refresh]);
 
   if (ended) {
@@ -57,5 +63,5 @@ export function PortalProvider({ children }: { children: ReactNode }) {
     );
   }
   if (!overview) return null;
-  return <PortalContext.Provider value={{ overview, refresh, handleError }}>{children}</PortalContext.Provider>;
+  return <PortalContext.Provider value={{ overview, refresh, handleError, preview }}>{children}</PortalContext.Provider>;
 }

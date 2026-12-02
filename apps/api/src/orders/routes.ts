@@ -19,7 +19,7 @@ const nameField = (what: string) =>
     .min(1, { error: `Enter the customer’s ${what}.` })
     .max(60, { error: `Keep the ${what} under 60 characters.` });
 
-const customerInput = z.object({
+export const customerInput = z.object({
   first_name: nameField("first name"),
   last_name: nameField("last name"),
   email: z
@@ -226,7 +226,7 @@ async function updateOwnedCustomer(tx: Tx, businessId: string, customerId: strin
   return tx.customer.findUniqueOrThrow({ where: { id: customerId } });
 }
 
-function customerData(input: CustomerInput) {
+export function customerData(input: CustomerInput) {
   return {
     firstName: input.first_name,
     lastName: input.last_name,

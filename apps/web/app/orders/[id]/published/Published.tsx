@@ -210,7 +210,7 @@ export function PublishedOrder() {
         </section>
 
         <div className={flow.actions}>
-          <ButtonLink href={`/orders?q=${encodeURIComponent(order.reference)}`} variant="secondary">
+          <ButtonLink href={`/orders/${order.id}`} variant="secondary">
             View order
           </ButtonLink>
           <ButtonLink href="/orders/new" variant="ghost">

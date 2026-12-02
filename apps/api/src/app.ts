@@ -6,6 +6,8 @@ import { authRoutes } from "./auth/routes.js";
 import { customerAccessRoutes } from "./customer-access/routes.js";
 import { orderFlowRoutes } from "./orders/flow.js";
 import { orderRoutes } from "./orders/routes.js";
+import { orderWorkspaceRoutes } from "./orders/workspace.js";
+import { customerRoutes } from "./customers/routes.js";
 import { portalRoutes } from "./portal/routes.js";
 import { workspaceRoutes } from "./workspace/routes.js";
 import type { Db } from "./lib/db.js";
@@ -99,6 +101,8 @@ export async function buildApp(deps: Deps) {
   const storage = deps.storage ?? localStorage(deps.env.STORAGE_DIR);
   await app.register(orderFlowRoutes({ ...deps, storage }), { prefix: "/api/v1" });
   await app.register(portalRoutes({ ...deps, storage }), { prefix: "/api/v1" });
+  await app.register(orderWorkspaceRoutes({ ...deps, storage }), { prefix: "/api/v1" });
+  await app.register(customerRoutes(deps), { prefix: "/api/v1" });
 
   return app;
 }

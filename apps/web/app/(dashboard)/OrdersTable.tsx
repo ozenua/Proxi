@@ -28,13 +28,10 @@ export function OrdersTable({ orders, caption }: { orders: OrderSummary[]; capti
               <tr key={order.id}>
                 <td>
                   <span className={styles.orderCell}>
-                    {order.status === "draft" ? (
-                      <Link href={resumeHref(order)} className={styles.orderLink}>
-                        {orderTitle(order)}
-                      </Link>
-                    ) : (
-                      <span className={styles.orderName}>{orderTitle(order)}</span>
-                    )}
+                    {/* Drafts resume the creation flow; everything else opens the order workspace. */}
+                    <Link href={order.status === "draft" ? resumeHref(order) : `/orders/${order.id}`} className={styles.orderLink}>
+                      {orderTitle(order)}
+                    </Link>
                     <span className={styles.reference}>
                       {order.reference}
                       {order.status === "draft" && ` · ${order.steps_done} of ${order.steps_total} steps`}
@@ -43,7 +40,9 @@ export function OrdersTable({ orders, caption }: { orders: OrderSummary[]; capti
                 </td>
                 <td>
                   <span className={styles.customerCell}>
-                    <span className={styles.customerName}>{order.customer.name}</span>
+                    <Link href={`/customers/${order.customer.id}`} className={styles.customerName}>
+                      {order.customer.name}
+                    </Link>
                     <span className={styles.customerEmail}>{order.customer.email}</span>
                   </span>
                 </td>

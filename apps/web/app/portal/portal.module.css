@@ -147,3 +147,6 @@ a.listItem:hover .listTitle { text-decoration: underline; }
   .bubbleRow { max-width: 90%; }
   .composer { bottom: calc(64px + env(safe-area-inset-bottom)); }
 }
+
+/* Designer preview of the portal (Orders & Customers PRD §14). */
+.previewBanner { margin: 0 0 20px; padding: 12px 16px; border-radius: 14px; background: #fff4d6; font-size: 14px; font-weight: 500; color: #6b4a00; }

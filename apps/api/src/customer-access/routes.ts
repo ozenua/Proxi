@@ -14,7 +14,8 @@ import { ok, parse } from "../lib/http.js";
  * never shared with the customer (ORD-00 interaction notes). */
 const BLOCKED_ORDER_STATUSES = new Set(["draft", "archived", "restricted"]);
 
-export type PortalContext = { sessionId: string; orderId: string; accessTokenId: string };
+/** `preview` is a designer's read-only look at the portal: no customer link, no actions. */
+export type PortalContext = { sessionId: string; orderId: string; accessTokenId: string | null; preview: boolean };
 
 declare module "fastify" {
   interface FastifyRequest {
@@ -94,7 +95,7 @@ export function customerAccessRoutes({ db, mailer, env }: Deps) {
         order: { reference: order.reference, title: order.title, status: order.status },
         customer: { first_name: order.customer.firstName },
         business: { name: order.business.name },
-        session: { expires_at: session.expiresAt.toISOString() },
+        session: { expires_at: session.expiresAt.toISOString(), preview: session.preview },
       });
     });
 
@@ -183,7 +184,7 @@ export function customerAccessRoutes({ db, mailer, env }: Deps) {
   };
 }
 
-async function revokeOrderAccess(db: Prisma.TransactionClient, orderId: string): Promise<number> {
+export async function revokeOrderAccess(db: Prisma.TransactionClient, orderId: string): Promise<number> {
   const now = new Date();
   const { count } = await db.customerAccessToken.updateMany({
     where: { orderId, status: "active" },
@@ -209,15 +210,21 @@ export function requirePortal(db: Db) {
     if (!session || session.revokedAt || session.expiresAt <= new Date()) {
       throw new AppError("SESSION_EXPIRED", "Your session has ended. Open your order link again.");
     }
-    if (session.accessToken.status !== "active") {
-      throw new AppError("ACCESS_REVOKED", "This order link is no longer available.");
+    if (!session.preview) {
+      if (!session.accessToken || session.accessToken.status !== "active") {
+        throw new AppError("ACCESS_REVOKED", "This order link is no longer available.");
+      }
+      if (session.accessToken.expiresAt && session.accessToken.expiresAt <= new Date()) {
+        throw new AppError("ACCESS_EXPIRED", "This order link has expired.");
+      }
+      if (BLOCKED_ORDER_STATUSES.has(session.order.status)) {
+        throw new AppError("ORDER_UNAVAILABLE", "This order is no longer available online.");
+      }
     }
-    if (session.accessToken.expiresAt && session.accessToken.expiresAt <= new Date()) {
-      throw new AppError("ACCESS_EXPIRED", "This order link has expired.");
+    // A preview can only read: every customer action is refused on the server.
+    if (session.preview && request.method !== "GET" && !request.url.endsWith("/session/end")) {
+      throw new AppError("PERMISSION_DENIED", "This is a preview. Customer actions are turned off.");
     }
-    if (BLOCKED_ORDER_STATUSES.has(session.order.status)) {
-      throw new AppError("ORDER_UNAVAILABLE", "This order is no longer available online.");
-    }
-    request.portal = { sessionId: session.id, orderId: session.orderId, accessTokenId: session.accessTokenId };
+    request.portal = { sessionId: session.id, orderId: session.orderId, accessTokenId: session.accessTokenId, preview: session.preview };
   };
 }

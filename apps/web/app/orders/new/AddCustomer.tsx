@@ -92,6 +92,8 @@ export function AddCustomer() {
   const router = useRouter();
   const params = useSearchParams();
   const draftId = params.get("draft");
+  /** "Create order" from a customer profile preselects that customer (PRD §30). */
+  const presetCustomerId = draftId ? null : params.get("customer");
 
   const [ready, setReady] = useState(false);
   const [workspaceName, setWorkspaceName] = useState("");
@@ -133,8 +135,13 @@ export function AddCustomer() {
           setDraft({ reference: res.reference });
           initial = fromCustomer(res.customer);
           setCustomerId(res.customer.id);
+        } else if (presetCustomerId) {
+          const res = await api<{ customer: CustomerDetails }>(`/customers/${presetCustomerId}`);
+          initial = fromCustomer(res.customer);
+          setCustomerId(res.customer.id);
+          setLinkedName([res.customer.first_name, res.customer.last_name].filter(Boolean).join(" "));
         }
-        const local = sessionStorage.getItem(`${LOCAL_KEY}:${draftId ?? "new"}`);
+        const local = presetCustomerId ? null : sessionStorage.getItem(`${LOCAL_KEY}:${draftId ?? "new"}`);
         if (local) {
           try {
             initial = { ...initial, ...(JSON.parse(local) as Partial<Fields>) };
@@ -159,7 +166,7 @@ export function AddCustomer() {
     return () => {
       cancelled = true;
     };
-  }, [draftId, router]);
+  }, [draftId, presetCustomerId, router]);
 
   // ── Keep a copy on this device as the designer types ──
   const update = useCallback(

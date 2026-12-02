@@ -33,14 +33,14 @@ const FULL = {
 } satisfies Prisma.OrderInclude;
 type FullOrder = Prisma.OrderGetPayload<{ include: typeof FULL }>;
 
-const text = (max: number, msg?: string) =>
+export const text = (max: number, msg?: string) =>
   z
     .union([z.string(), z.null()])
     .optional()
     .transform((v) => v?.trim() || null)
     .pipe(z.string().max(max, { error: msg ?? `Keep this under ${max} characters.` }).nullable());
 
-const required = (label: string, max: number) =>
+export const required = (label: string, max: number) =>
   z
     .string({ error: `Enter ${label}.` })
     .trim()
@@ -48,12 +48,12 @@ const required = (label: string, max: number) =>
     .max(max, { error: `Keep ${label} under ${max} characters.` });
 
 /** ISO date (YYYY-MM-DD) or null. */
-const dateField = z
+export const dateField = z
   .union([z.string().regex(/^\d{4}-\d{2}-\d{2}$/, { error: "Use a valid date." }), z.null()])
   .optional()
   .transform((v) => (v ? new Date(`${v}T00:00:00.000Z`) : null));
 
-const money = z.number({ error: "Enter an amount." }).int().min(0).max(1_000_000_000_000);
+export const money = z.number({ error: "Enter an amount." }).int().min(0).max(1_000_000_000_000);
 
 /**
  * Order creation steps 2–7 (Figma ORD-02 … ORD-07) and publishing.
@@ -213,6 +213,7 @@ export function orderFlowRoutes({ db, mailer, env, storage }: Deps & { storage: 
           mime,
           size: bytes.length,
           storageKey: key,
+          versions: { create: { version: 1, fileName, mime, size: bytes.length, storageKey: key } },
         },
       });
       return ok(request, { file: fileView(order.id, file) });
@@ -255,6 +256,8 @@ export function orderFlowRoutes({ db, mailer, env, storage }: Deps & { storage: 
       const file = ownedFile(order, request);
       const { bytes, mime } = readUpload(request.body);
       const key = await storage.put(`orders/${order.id}`, bytes);
+      const fileName = cleanName(request.headers["x-file-name"]);
+      // Earlier versions (and their bytes) are kept as history.
       const updated = await db.orderFile.update({
         where: { id: file.id },
         data: {
@@ -262,12 +265,12 @@ export function orderFlowRoutes({ db, mailer, env, storage }: Deps & { storage: 
           mime,
           size: bytes.length,
           kind: mime === "application/pdf" ? "document" : "image",
-          fileName: cleanName(request.headers["x-file-name"]),
+          fileName,
           version: file.version + 1,
           approvalStatus: null,
+          versions: { create: { version: file.version + 1, fileName, mime, size: bytes.length, storageKey: key } },
         },
       });
-      await storage.delete(file.storageKey).catch(() => undefined);
       return ok(request, { file: fileView(order.id, updated) });
     });
 
@@ -520,7 +523,7 @@ export function orderFlowRoutes({ db, mailer, env, storage }: Deps & { storage: 
   };
 }
 
-function readUpload(body: unknown) {
+export function readUpload(body: unknown) {
   if (!Buffer.isBuffer(body) || body.length === 0) throw new AppError("UNSUPPORTED_FILE_TYPE", "Upload a PNG, JPG, WebP or PDF file.");
   const mime = sniffImage(body) ?? (body.subarray(0, 5).toString("ascii") === "%PDF-" ? "application/pdf" : null);
   if (!mime) throw new AppError("UNSUPPORTED_FILE_TYPE", "Upload a PNG, JPG, WebP or PDF file.");
@@ -534,7 +537,7 @@ function ownedFile(order: FullOrder, request: FastifyRequest) {
   return file;
 }
 
-function cleanName(header: string | string[] | undefined) {
+export function cleanName(header: string | string[] | undefined) {
   const raw = (Array.isArray(header) ? header[0] : header) ?? "upload";
   let name = raw;
   try {

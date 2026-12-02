@@ -173,6 +173,44 @@ Each customer action is written to the audit log. It also emails the
 business's users (`designer_notification`), and a failed email never
 blocks the action.
 
+Designer order workspace — `/api/v1/orders/:id` (web: `/orders/:id?section=…&item=…`)
+
+Published orders only; drafts stay in the creation flow and archived orders
+are read-only. Every child ID (garment, design, stage, fitting, payment,
+issue) is looked up through the order in the route, so another order's ID is
+a `404`. Customer-visible changes email the customer (`customer_update`) once
+they've been invited; internal notes never do.
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET / PATCH | `/orders/:id` | Header (status, totals, access state, section badges). PATCH takes `updated_at` → `409` if stale |
+| GET | `/orders/:id/overview` | Summary, garments, production, collaboration, server-sorted pending actions, recent activity |
+| POST | `/orders/:id/status`, `/archive`, `/restore` | `active ⇄ completed` (blocked while a delivery problem is open); archive is reversible |
+| GET / POST / PATCH | `/orders/:id/garments[/:gid]`, POST `…/:gid/archive` | Garments are archived, never deleted |
+| GET / PUT | `/orders/:id/measurements`, POST `…/visibility` | New profile version on save; share read-only with the customer |
+| GET / POST / PATCH | `/orders/:id/designs[/:did]` | Uploads start private. Internal and customer notes are separate |
+| POST | `/orders/:id/designs/:did/versions` | New immutable version (old bytes kept); never inherits approval |
+| POST | `/orders/:id/designs/:did/review`, `/withdraw` | Send the current version for approval / take it back |
+| GET / POST / PATCH / DELETE | `/orders/:id/production-stages[/:sid]`, PUT `…/order` | Server-side ordering and progress; only untouched stages can be removed |
+| GET / POST | `/orders/:id/conversation`, `/messages`, `/attachments` | `client_key` idempotency; `?before=` paging |
+| GET / PATCH | `/orders/:id/adjustments[/:aid]` | Validated status transitions; replies are appended, the request is never edited |
+| GET / POST / PATCH | `/orders/:id/fittings[/:fid]` | Internal note separate from customer instructions; garments linked |
+| GET / PUT / POST | `/orders/:id/payments`, `/pricing`, `/payments/:pid/corrections` | Idempotent records; corrections and refunds are new linked rows |
+| GET / PUT / POST | `/orders/:id/fulfillment`, `…/issues/:iid/resolve` | Address visibility is explicit; receipt stays the customer's |
+| GET | `/orders/:id/activity` | Append-only history, labelled internal vs customer-visible |
+| GET / POST | `/orders/:id/customer-access`, `…/invitations`, `/resend`, `/regenerate`, `/revoke` | Shows state, never the token (except once after regenerate without email) |
+| POST | `/orders/:id/portal-preview` | Read-only portal session: customer-filtered, every action refused |
+
+Customers — `/api/v1/customers` (web: `/customers`)
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/customers` | `q` (name, email, phone digits), `has_orders`, `recent_order_status`, `archived`, `sort`, `page`, `limit`; all in SQL |
+| POST | `/customers` | Same validation as the order flow. Same email or phone → `409 CUSTOMER_EXISTS` with `matches`; `allow_duplicate` to proceed. Never merged |
+| GET / PATCH | `/customers/:id` | Profile summary; PATCH takes `updated_at`. Existing order links keep working |
+| GET | `/customers/:id/orders` | Paginated order history, newest first |
+| POST | `/customers/:id/archive` | `{ archived }`; blocked while the customer has open orders. Orders and history are kept |
+
 Responses use the PRD envelope: `{ data, meta: { request_id } }` or
 `{ error: { code, message, details }, meta }`.
 

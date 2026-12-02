@@ -30,7 +30,8 @@
 .orderLink { text-decoration: none; }
 .orderLink:hover { text-decoration: underline; }
 .reference { font-size: 13px; line-height: 1.25; color: var(--color-subtle); white-space: nowrap; }
-.customerName { font-weight: 500; color: var(--color-ink); white-space: nowrap; }
+.customerName { font-weight: 500; color: var(--color-ink); white-space: nowrap; text-decoration: none; }
+a.customerName:hover { text-decoration: underline; }
 .customerEmail { font-size: 13px; line-height: 1.25; color: var(--color-subtle); }
 .time { font-size: 13px; color: var(--color-muted); white-space: nowrap; }
 

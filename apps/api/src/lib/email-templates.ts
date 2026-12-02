@@ -53,6 +53,12 @@ export function renderMail(mail: Mail): RenderedMail {
         html: layout(`Your order from ${mail.businessName}`, `${p(greeting)}${p(intro)}${approvals ? p(approvals) : ""}${p(`Reference: ${mail.orderReference}`)}`, { label: "View your order", url: mail.url }),
       };
     }
+    case "customer_update":
+      return {
+        subject: `Update on your order from ${mail.businessName}`,
+        text: `Hi ${mail.customerName},\n\n${mail.businessName} ${mail.summary}.\n\nOpen your order: ${mail.url}\nIf the page asks for your link, use the one from your invitation email.\n\nReference: ${mail.orderReference}`,
+        html: layout(`${mail.businessName} ${mail.summary}`, `${p(`Hi ${mail.customerName},`)}${p("If the page asks for your link, use the one from your invitation email.")}${p(`Reference: ${mail.orderReference}`)}`, { label: "View your order", url: mail.url }),
+      };
     case "designer_notification":
       return {
         subject: `New activity on ${mail.orderReference}`,

@@ -14,7 +14,7 @@ const MOBILE_LABEL: Record<string, string> = { "/portal": "Home", "/portal/conve
 /** Customer portal frame (FE-02): sidebar on desktop, Home/Designs/Production/Messages/More on mobile. */
 export function PortalShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const { overview } = usePortal();
+  const { overview, preview } = usePortal();
   const { business, order, badges } = overview;
   const [more, setMore] = useState(false);
   useEffect(() => setMore(false), [pathname]);
@@ -79,6 +79,11 @@ export function PortalShell({ children }: { children: ReactNode }) {
       </aside>
 
       <main id="portal-main" className={s.main} tabIndex={-1}>
+        {preview && (
+          <p className={s.previewBanner} role="status">
+            Preview — this is what your customer sees. Actions are turned off.
+          </p>
+        )}
         {children}
       </main>
 
