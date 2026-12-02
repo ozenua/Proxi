@@ -4,7 +4,7 @@ import "./globals.css";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
 /** Wordmark only ("Proxi/Logo 32"). */
-const instrumentSerif = Instrument_Serif({ subsets: ["latin"], weight: "400", style: "italic", variable: "--font-logo", display: "swap" });
+const instrumentSerif = Instrument_Serif({ subsets: ["latin"], weight: "400", style: ["normal", "italic"], variable: "--font-logo", display: "swap" });
 
 export const metadata: Metadata = {
   title: { default: "Proxi", template: "%s · Proxi" },

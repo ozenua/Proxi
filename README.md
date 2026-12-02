@@ -142,6 +142,37 @@ Customer access — `/api/v1`
 | POST | `/orders/:id/access-link` | Designer: issue/regenerate link (old link + sessions revoked) |
 | POST | `/orders/:id/access-link/revoke` | Designer: revoke link + sessions immediately |
 
+Customer portal — `/api/v1/customer-portal` (web: `/portal/*`)
+
+Every route needs the `proxi_portal` session. The order comes from the
+session, never from the request. Responses are filtered on the server:
+business-only files, designer notes, hidden or skipped stages, unshared
+measurements and internal payment notes are never sent. Anything outside the
+order returns `404`.
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/` | Overview: status, progress, pending actions, fittings, activity, nav badges |
+| GET | `/order` | Garments, dates; measurements only if the designer shared them |
+| GET | `/designs`, `/designs/:id`, `/designs/:id/content` | Shared designs and image bytes |
+| POST | `/designs/:id/approve` | `{ version, confirmed: true }`: tied to that version, idempotent, `409` if stale |
+| POST | `/designs/:id/change-requests` | `{ version, description, affected_area?, attachment_ids }` |
+| POST | `/designs/:id/feedback` | Comment (not an approval) |
+| GET | `/production` | Visible stages (overdue flagged), customer updates, fittings |
+| GET/POST | `/messages` | Thread (`?before=` paging; opening it marks it read); send needs `client_key` (idempotent) |
+| POST | `/files` | Upload first (PNG/JPG/WebP/PDF ≤ 10 MB, `X-File-Name`), then attach by id |
+| GET | `/files/:id` | Attachment bytes (this order only) |
+| GET/POST | `/adjustments`, GET `/adjustments/:id` | Adjustment requests |
+| POST | `/adjustments/:id/messages`, `/adjustments/:id/withdraw` | Reply; withdraw before work starts |
+| GET | `/payments` | Totals, breakdown, received payments (read-only) |
+| GET | `/fulfillment` | Collection/delivery details and issues |
+| POST | `/fulfillment/confirm-receipt`, `/fulfillment/report-issue` | Receipt is idempotent and permanent; an open issue blocks "completed" |
+| GET/POST | `/feedback` | Once per order, after receipt; testimonial and marketing consents are separate and opt-in |
+
+Each customer action is written to the audit log. It also emails the
+business's users (`designer_notification`), and a failed email never
+blocks the action.
+
 Responses use the PRD envelope: `{ data, meta: { request_id } }` or
 `{ error: { code, message, details }, meta }`.
 

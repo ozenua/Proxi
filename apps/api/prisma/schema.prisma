@@ -194,6 +194,21 @@ model Order {
   depositRequired Int?
   depositDueDate  DateTime?
 
+  // Collection / delivery (FE-10, BE-11). Designer-set status is separate
+  // from the customer's own receipt confirmation.
+  /// collection | delivery
+  fulfillmentMethod       String?
+  /// not_ready | ready | out_for_delivery | delivered
+  fulfillmentStatus       String    @default("not_ready")
+  fulfillmentDate         DateTime?
+  fulfillmentWindow       String?
+  fulfillmentAddress      String?
+  fulfillmentInstructions String?
+  trackingReference       String?
+  receiptConfirmedAt      DateTime?
+  /// When the customer last opened Conversations (for unread counts).
+  customerReadMessagesAt  DateTime?
+
   publishedAt      DateTime?
   /// not_sent | sent | failed
   invitationStatus String    @default("not_sent")
@@ -207,12 +222,19 @@ model Order {
   customerId String
   customer   Customer @relation(fields: [customerId], references: [id])
 
-  garments       Garment[]
-  files          OrderFile[]
-  stages         ProductionStage[]
-  payments       Payment[]
-  accessTokens   CustomerAccessToken[]
-  portalSessions CustomerPortalSession[]
+  garments        Garment[]
+  files           OrderFile[]
+  stages          ProductionStage[]
+  payments        Payment[]
+  designResponses DesignResponse[]
+  messages        Message[]
+  attachments     Attachment[]
+  adjustments     Adjustment[]
+  fittings        Fitting[]
+  issues          FulfillmentIssue[]
+  feedback        Feedback?
+  accessTokens    CustomerAccessToken[]
+  portalSessions  CustomerPortalSession[]
 
   @@unique([businessId, reference])
   @@index([businessId])
@@ -231,9 +253,10 @@ model Garment {
   price       Int?
   description String?
 
-  orderId String
-  order   Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  files   OrderFile[]
+  orderId     String
+  order       Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  files       OrderFile[]
+  adjustments Adjustment[]
 
   @@index([orderId])
 }
@@ -259,23 +282,26 @@ model MeasurementProfile {
 
 /// Design references and documents (ORD-04). Bytes live in object storage.
 model OrderFile {
-  id                String   @id @default(cuid())
+  id                String           @id @default(cuid())
   /// image | document
   kind              String
   title             String
   description       String?
   /// customer | business
-  visibility        String   @default("customer")
+  visibility        String           @default("customer")
   fileName          String
   mime              String
   size              Int
   storageKey        String
-  version           Int      @default(1)
-  approvalRequested Boolean  @default(false)
+  version           Int              @default(1)
+  approvalRequested Boolean          @default(false)
   /// null | awaiting | approved | changes_requested
   approvalStatus    String?
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
+  /// Customer-visible note from the designer for this version.
+  designerNote      String?
+  responses         DesignResponse[]
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
 
   orderId   String
   order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
@@ -287,15 +313,18 @@ model OrderFile {
 
 /// Production stage (ORD-05).
 model ProductionStage {
-  id           String    @id @default(cuid())
-  position     Int
-  name         String
+  id             String    @id @default(cuid())
+  position       Int
+  name           String
   /// not_started | in_progress | completed | on_hold | skipped
-  status       String    @default("not_started")
-  expectedDate DateTime?
-  completedAt  DateTime?
-  visible      Boolean   @default(true)
-  note         String?
+  status         String    @default("not_started")
+  expectedDate   DateTime?
+  completedAt    DateTime?
+  visible        Boolean   @default(true)
+  /// Designer-only note (never sent to the portal).
+  note           String?
+  /// Customer-visible update shown on the portal timeline.
+  customerUpdate String?
 
   orderId String
   order   Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
@@ -311,7 +340,10 @@ model Payment {
   method     String
   /// payment | overpayment | correction
   kind       String   @default("payment")
+  /// Designer-only note.
   note       String?
+  /// Customer-visible reference, e.g. a transfer ID.
+  reference  String?
   createdAt  DateTime @default(now())
 
   orderId String
@@ -376,4 +408,162 @@ model ActivityEvent {
 
   @@index([orderId, createdAt])
   @@index([businessId, createdAt])
+}
+
+// ─── Customer portal (FE-03 … FE-11, BE-02 … BE-12) ─────────────────────────
+
+/// A customer's response to one exact design version: approval (at most one
+/// per version, never edited), change request, or general feedback.
+model DesignResponse {
+  id           String   @id @default(cuid())
+  /// approval | change_request | feedback
+  kind         String
+  version      Int
+  body         String?
+  affectedArea String?
+  createdAt    DateTime @default(now())
+
+  orderId     String
+  order       Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  fileId      String
+  file        OrderFile    @relation(fields: [fileId], references: [id], onDelete: Cascade)
+  attachments Attachment[]
+
+  @@index([fileId, version])
+}
+
+/// Order conversation. Customer messages carry an idempotency key so a
+/// retried send never creates a duplicate.
+model Message {
+  id         String   @id @default(cuid())
+  /// designer | customer
+  senderType String
+  senderName String
+  body       String
+  clientKey  String?
+  createdAt  DateTime @default(now())
+
+  orderId     String
+  order       Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  attachments Attachment[]
+
+  @@unique([orderId, clientKey])
+  @@index([orderId, createdAt])
+}
+
+/// A file uploaded in the portal and attached to a message or request.
+/// Bytes live in object storage; access always goes through the owning order.
+model Attachment {
+  id         String   @id @default(cuid())
+  /// designer | customer
+  uploadedBy String
+  fileName   String
+  mime       String
+  size       Int
+  storageKey String
+  createdAt  DateTime @default(now())
+
+  orderId          String
+  order            Order             @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  messageId        String?
+  message          Message?          @relation(fields: [messageId], references: [id], onDelete: SetNull)
+  designResponseId String?
+  designResponse   DesignResponse?   @relation(fields: [designResponseId], references: [id], onDelete: SetNull)
+  adjustmentId     String?
+  adjustment       Adjustment?       @relation(fields: [adjustmentId], references: [id], onDelete: SetNull)
+  issueId          String?
+  issue            FulfillmentIssue? @relation(fields: [issueId], references: [id], onDelete: SetNull)
+  feedbackId       String?
+  feedback         Feedback?         @relation(fields: [feedbackId], references: [id], onDelete: SetNull)
+
+  @@index([orderId])
+}
+
+/// Alteration request (FE-08). Each transition and reply is an AdjustmentNote.
+model Adjustment {
+  id          String   @id @default(cuid())
+  title       String
+  description String
+  /// submitted | under_review | awaiting_clarification | accepted | in_progress | completed | declined | withdrawn
+  status      String   @default("submitted")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  orderId     String
+  order       Order            @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  garmentId   String?
+  garment     Garment?         @relation(fields: [garmentId], references: [id], onDelete: SetNull)
+  fittingId   String?
+  fitting     Fitting?         @relation(fields: [fittingId], references: [id], onDelete: SetNull)
+  notes       AdjustmentNote[]
+  attachments Attachment[]
+
+  @@index([orderId])
+}
+
+model AdjustmentNote {
+  id         String   @id @default(cuid())
+  /// designer | customer
+  authorType String
+  body       String?
+  /// Status this note moved the request to, if any.
+  status     String?
+  createdAt  DateTime @default(now())
+
+  adjustmentId String
+  adjustment   Adjustment @relation(fields: [adjustmentId], references: [id], onDelete: Cascade)
+
+  @@index([adjustmentId])
+}
+
+/// Fitting appointment (BE-09). Read-only for customers in P0.
+model Fitting {
+  id           String   @id @default(cuid())
+  title        String
+  startsAt     DateTime
+  location     String?
+  instructions String?
+  /// scheduled | completed | cancelled
+  status       String   @default("scheduled")
+  visible      Boolean  @default(true)
+  createdAt    DateTime @default(now())
+
+  orderId     String
+  order       Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  adjustments Adjustment[]
+
+  @@index([orderId, startsAt])
+}
+
+/// A collection/delivery problem reported by the customer (BE-11).
+model FulfillmentIssue {
+  id          String   @id @default(cuid())
+  description String
+  /// open | resolved
+  status      String   @default("open")
+  createdAt   DateTime @default(now())
+
+  orderId     String
+  order       Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  attachments Attachment[]
+
+  @@index([orderId])
+}
+
+/// Final feedback (BE-12). One per order; consents are separate and opt-in.
+model Feedback {
+  id                  String   @id @default(cuid())
+  rating              Int
+  garmentRating       String?
+  communicationRating String?
+  timelinessRating    String?
+  orderAgain          String?
+  comment             String?
+  testimonialConsent  Boolean  @default(false)
+  marketingConsent    Boolean  @default(false)
+  createdAt           DateTime @default(now())
+
+  orderId     String       @unique
+  order       Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  attachments Attachment[]
 }

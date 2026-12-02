@@ -53,5 +53,11 @@ export function renderMail(mail: Mail): RenderedMail {
         html: layout(`Your order from ${mail.businessName}`, `${p(greeting)}${p(intro)}${approvals ? p(approvals) : ""}${p(`Reference: ${mail.orderReference}`)}`, { label: "View your order", url: mail.url }),
       };
     }
+    case "designer_notification":
+      return {
+        subject: `New activity on ${mail.orderReference}`,
+        text: `${mail.customerName} ${mail.summary} on ${mail.orderReference}.\n\nOpen Proxi: ${mail.url}`,
+        html: layout(`${mail.customerName} ${mail.summary}`, p(`Order ${mail.orderReference} · ${mail.businessName}`), { label: "Open in Proxi", url: mail.url }),
+      };
   }
 }

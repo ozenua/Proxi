@@ -21,6 +21,17 @@ export type Mail =
       message?: string | null;
       /** Designs waiting for the customer's approval. */
       approvals?: number;
+    }
+  | {
+      /** Tells the designer a customer did something on the portal (BE-13). */
+      kind: "designer_notification";
+      to: string;
+      businessName: string;
+      customerName: string;
+      orderReference: string;
+      /** One line, e.g. "approved Front sketch v2". Kept out of the subject. */
+      summary: string;
+      url: string;
     };
 
 export interface Mailer {
