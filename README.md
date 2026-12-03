@@ -62,11 +62,21 @@ the session pooler connection (port 5432) for IPv4-only hosts, or the direct
 connection for hosts with IPv6 connectivity. Tell us where the API will run if
 it needs a serverless/transaction-pooler configuration.
 
-Set `TEST_DATABASE_URL` to a separate Supabase test project. The integration
-tests clear their tables between cases, so this must not point at development
-or production data. Add the same URL as the `TEST_DATABASE_URL` GitHub Actions
-secret for CI. Keep both database URLs private; neither an API key nor a
-service-role key is needed by this Prisma-based API.
+Integration tests (`npm test`) need a disposable PostgreSQL database in
+`TEST_DATABASE_URL`: they run the real API and Prisma queries and clear their
+tables between cases, so never point it at development, staging or production
+data (the test config refuses to run if it equals `DATABASE_URL`). Any local
+Postgres 15+ works, for example:
+
+```bash
+docker run --rm -d -p 55432:5432 -e POSTGRES_PASSWORD=proxi -e POSTGRES_DB=proxi_test postgres:17
+TEST_DATABASE_URL="postgresql://postgres:proxi@localhost:55432/proxi_test" npm test
+```
+
+CI starts its own throwaway Postgres container, so no GitHub secret is needed.
+`npm run test:unit -w @proxi/api` runs the tests that need no database. Keep
+real database URLs private; neither an API key nor a service-role key is needed
+by this Prisma-based API.
 
 ## Cloudflare staging
 
@@ -103,9 +113,9 @@ environment.
 Before deploying the API, verify `HYPERDRIVE` targets the dedicated staging
 database, verify the `proxi-test-uploads` binding, and set `WEB_ORIGIN` as a
 Worker variable. Do not configure `MAIL_FROM` or `RESEND_API_KEY` until a
-verified sender is available. For the existing GitHub Actions checks, set the
-repository secret `TEST_DATABASE_URL` to a separate disposable test database.
-Never use the staging database for integration tests. Set `API_ORIGIN` as a
+verified sender is available. GitHub Actions runs the integration tests
+against its own throwaway Postgres container; never use the staging database
+for integration tests. Set `API_ORIGIN` as a
 build variable in the frontend Worker's Workers Builds settings, using the API
 Worker's real HTTPS origin.
 
@@ -114,7 +124,7 @@ Worker's real HTTPS origin.
 | Command | What it does |
 | --- | --- |
 | `npm run dev` | Run API and web together (output prefixed `[api]` / `[web]`; Ctrl+C stops both) |
-| `npm test` | API integration tests (Vitest, separate Supabase test project) |
+| `npm test` | API integration tests (Vitest; needs a disposable Postgres in `TEST_DATABASE_URL`) |
 | `npm run test:unit -w @proxi/api` | Run API tests that do not need a database |
 | `npm run typecheck` | Type-check both apps |
 | `npm run db:migrate` | Apply committed Prisma migrations to Supabase |

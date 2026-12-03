@@ -11,6 +11,22 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    # Integration tests run against a throwaway Postgres in the job itself:
+    # same major version as Supabase, no shared database, no secret needed.
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: proxi
+          POSTGRES_PASSWORD: proxi
+          POSTGRES_DB: proxi_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U proxi -d proxi_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -22,7 +38,7 @@ jobs:
       - run: npm run test:unit -w @proxi/api
       - run: npm test
         env:
-          TEST_DATABASE_URL: ${{ secrets.TEST_DATABASE_URL }}
+          TEST_DATABASE_URL: postgresql://proxi:proxi@localhost:5432/proxi_test
       - run: npm run build
       - run: npm run build:vinext -w @proxi/web
         env:

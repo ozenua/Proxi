@@ -3,6 +3,11 @@ import type { NextConfig } from "next";
 const API_ORIGIN = process.env.API_ORIGIN ?? "http://localhost:4000";
 
 const config: NextConfig = {
+  // vinext's Vite build always writes its own route types to .next/types
+  // (vinext/dist/index.js writeRouteTypes, no option to move it). Keeping
+  // Next.js output in its own folder stops the two builds overwriting each
+  // other's generated types; tsconfig only includes Next's copy.
+  distDir: ".next-app",
   // Proxy the API through the web origin so session cookies are first-party
   // and SameSite=Lax applies (PRD §40.4: HttpOnly cookie transport).
   async rewrites() {
