@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { loadEnv } from "../src/env.js";
 import { renderMail } from "../src/lib/email-templates.js";
 import { mailerFromEnv, consoleMailer, resendMailer } from "../src/lib/mailer.js";
 
@@ -30,10 +31,31 @@ describe("Resend mailer", () => {
   });
 
   it("does not print email contents to logs in production when Resend is unconfigured", async () => {
-    const mailer = mailerFromEnv({ RESEND_API_KEY: null, MAIL_FROM: "x", NODE_ENV: "production" });
+    const mailer = mailerFromEnv({ RESEND_API_KEY: null, NODE_ENV: "production" });
     await expect(mailer.send({ kind: "signup_code", to: "a@b.co", code: "123456" })).rejects.toThrow(
       "RESEND_API_KEY is required to send email in production.",
     );
+  });
+
+  it("allows production startup without a Resend key or sender", () => {
+    const env = loadEnv({
+      DATABASE_URL: "postgresql://test",
+      WEB_ORIGIN: "https://proxi-test.example.workers.dev",
+      COOKIE_SECURE: "true",
+      NODE_ENV: "production",
+    });
+
+    expect(env.MAIL_FROM).toBeUndefined();
+    expect(() => mailerFromEnv(env)).not.toThrow();
+  });
+
+  it("requires a sender when Resend is configured", () => {
+    expect(() =>
+      loadEnv({
+        DATABASE_URL: "postgresql://test",
+        RESEND_API_KEY: "re_test",
+      }),
+    ).toThrow("MAIL_FROM is required when RESEND_API_KEY is configured.");
   });
 
   it("escapes customer-supplied text in HTML and keeps details out of the subject", () => {

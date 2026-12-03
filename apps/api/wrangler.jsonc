@@ -3,6 +3,7 @@
   "name": "proxi-test-api",
   "main": "src/worker.ts",
   "compatibility_date": "2026-12-02",
+  "compatibility_flags": ["nodejs_compat"],
   "workers_dev": true,
   "upload_source_maps": true,
   "observability": {
@@ -11,12 +12,13 @@
   },
   "vars": {
     "NODE_ENV": "production",
-    "COOKIE_SECURE": "true"
+    "COOKIE_SECURE": "true",
+    "WEB_ORIGIN": "https://proxi-test.ozenuaoluwatobi.workers.dev"
   },
   "hyperdrive": [
     {
       "binding": "HYPERDRIVE",
-      "id": "00000000000000000000000000000000"
+      "id": "227c544ee52d4512ae2ece4761fb138c"
     }
   ],
   "r2_buckets": [

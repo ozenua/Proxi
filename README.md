@@ -73,17 +73,41 @@ service-role key is needed by this Prisma-based API.
 The staging frontend runs on Workers via vinext; the Fastify API runs as a
 separate Worker. The API uses a Hyperdrive binding to a dedicated staging
 Supabase project and an R2 bucket named `proxi-test-uploads`. Do not point
-Hyperdrive at production data. Configure `RESEND_API_KEY` as an API Worker
-secret, and set `WEB_ORIGIN` and `MAIL_FROM` as Worker variables. `WEB_ORIGIN`
-must be the frontend's generated `workers.dev` URL; `MAIL_FROM` must use a
-sender domain verified in Resend. The frontend build also needs `API_ORIGIN`
-set to the API Worker URL. No production domain or DNS change is required.
+Hyperdrive at production data. Its SQL response cache is disabled to preserve
+fresh reads for authentication and transactional operations. Set `WEB_ORIGIN`
+to the frontend's `workers.dev` URL. Email is optional: without
+`RESEND_API_KEY`, the API starts but email-dependent operations cannot send
+mail; configure the key as a Worker secret and `MAIL_FROM` as a Worker
+variable only after a sender domain is verified in Resend. The frontend build
+also needs `API_ORIGIN` set to the API Worker URL. No production domain or DNS
+change is required.
 
 The API Worker expects a Hyperdrive configuration ID and the named R2 bucket
-in `apps/api/wrangler.jsonc`. Replace the Hyperdrive placeholder only after
-creating it with the staging database's direct Supabase connection string.
-Never put that connection string, the Resend key, or any database credential
-in GitHub source or a public frontend variable.
+in `apps/api/wrangler.jsonc`. Never put the database connection string, the
+Resend key, or any database credential in GitHub source or a public frontend
+variable.
+
+The API is configured as `proxi-test-api`; the frontend is `proxi-test`.
+Connect the API Worker to this repository with the repository root as its
+Workers Builds root directory, build command
+`npm run build --workspace=@proxi/api`, and deploy command
+`npm run deploy:worker --workspace=@proxi/api`. The API deployment script keeps
+dashboard-configured variables. Keep API previews disabled while they would
+share the staging database; enable them only with an isolated preview database.
+The existing GitHub Actions workflow verifies the repository; Cloudflare
+Workers Builds is the deployment path, so do not add a competing GitHub deploy
+workflow. CI uses a reserved, non-routable API origin only to compile the web
+app; the actual API URL belongs in the frontend Worker's Workers Builds
+environment.
+
+Before deploying the API, verify `HYPERDRIVE` targets the dedicated staging
+database, verify the `proxi-test-uploads` binding, and set `WEB_ORIGIN` as a
+Worker variable. Do not configure `MAIL_FROM` or `RESEND_API_KEY` until a
+verified sender is available. For the existing GitHub Actions checks, set the
+repository secret `TEST_DATABASE_URL` to a separate disposable test database.
+Never use the staging database for integration tests. Set `API_ORIGIN` as a
+build variable in the frontend Worker's Workers Builds settings, using the API
+Worker's real HTTPS origin.
 
 ## Scripts
 

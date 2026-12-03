@@ -26,4 +26,5 @@ jobs:
       - run: npm run build
       - run: npm run build:vinext -w @proxi/web
         env:
-          API_ORIGIN: ${{ vars.API_ORIGIN }}
+          # CI compiles the rewrite only; deployments use the real API origin in Workers Builds.
+          API_ORIGIN: https://proxi-test-api.invalid

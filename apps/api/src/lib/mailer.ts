@@ -1,6 +1,6 @@
 /**
- * Email transport. Resend sends real email when RESEND_API_KEY is set;
- * otherwise the console mailer prints codes and links for local work.
+ * Email transport. Resend sends real email when RESEND_API_KEY is set.
+ * Without it, email is printed locally and disabled in production.
  *
  * Subjects must not contain private information.
  */
@@ -83,10 +83,14 @@ export function resendMailer(opts: { apiKey: string; from: string; fetchImpl?: t
 /** Resend in configured deployments; only local development prints email contents. */
 export function mailerFromEnv(env: {
   RESEND_API_KEY?: string | null;
-  MAIL_FROM: string;
+  MAIL_FROM?: string;
   NODE_ENV?: string;
 }): Mailer {
-  if (env.RESEND_API_KEY) return resendMailer({ apiKey: env.RESEND_API_KEY, from: env.MAIL_FROM });
+  if (env.RESEND_API_KEY) {
+    const from = env.MAIL_FROM?.trim();
+    if (!from) throw new Error("MAIL_FROM is required when RESEND_API_KEY is configured.");
+    return resendMailer({ apiKey: env.RESEND_API_KEY, from });
+  }
   if (env.NODE_ENV === "production") {
     return {
       async send() {

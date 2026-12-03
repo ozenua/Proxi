@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "tsx watch --env-file=.env src/server.ts",
     "build": "wrangler types src/worker-configuration.d.ts --config wrangler.jsonc && tsc -p tsconfig.json",
+    "deploy:worker": "wrangler deploy --keep-vars --config wrangler.jsonc",
+    "deploy:worker:dry-run": "wrangler deploy --dry-run --config wrangler.jsonc",
     "start": "node --env-file=.env dist/server.js",
     "typecheck": "wrangler types src/worker-configuration.d.ts --config wrangler.jsonc && tsc -p tsconfig.json --noEmit",
     "test": "tsx --env-file=.env ../../node_modules/vitest/vitest.mjs run",
