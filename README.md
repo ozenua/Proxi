@@ -27,56 +27,104 @@ apps/
   web/   Next.js (App Router) — proxies /api/* to the API
 ```
 
-## Getting started
+## Local development
 
-Requires Node 22.23+ (or 24.22+) and a Supabase project for the API, plus a
-separate Supabase project for integration tests.
+Everything runs on your Mac: PostgreSQL, the Fastify API (`:4000`) and the
+Next.js web app (`:3000`, which proxies `/api/*` to `API_ORIGIN`). Nothing
+local can reach staging or production.
+
+Requires Node 22.23+ (or 24.22+) and PostgreSQL 15+ installed locally
+(`brew install postgresql@17`; an existing `postgresql@15`/`@16` also works).
+Docker is not needed.
+
+First time:
 
 ```bash
 npm install
-cp apps/api/.env.example apps/api/.env
+cp apps/api/.env.example apps/api/.env          # then set DEMO_PASSWORD
 cp apps/web/.env.example apps/web/.env.local
-npm run db:migrate                            # applies migrations to Supabase
-npm run db:seed                               # demo designer + a customer link
-npm run dev                                   # api :4000 + web :3000, side by side
+npm run db:local:start                          # local PostgreSQL on localhost:54329
+npm run db:migrate                              # apply migrations to the local proxi_dev
+npm run db:seed                                 # demo designer + a customer link
 ```
 
-Emails are printed to the API console in development (`[mail:…]`), so the
-sign-up code, reset link and customer invitation link appear there.
+Every day:
 
-Set `DEMO_PASSWORD` in `apps/api/.env` before running the local seed. The seed
-prints the demo email and a fresh customer link; do not seed production data.
+| Task | Command |
+| --- | --- |
+| Start the database | `npm run db:local:start` |
+| Start API + web | `npm run dev` (Ctrl+C stops both) |
+| Stop the database | `npm run db:local:stop` |
+| Database status | `npm run db:local:status` |
+| Wipe and rebuild local data | `npm run db:local:reset` (recreates the cluster, migrates, seeds) |
+| Apply migrations (local) | `npm run db:migrate` |
+| Create a new migration | `npm run db:migrate:dev -w @proxi/api` |
+| Migration status (local) | `npm run db:status -w @proxi/api` |
+| Seed (local) | `npm run db:seed` |
+| Unit tests (no database) | `npm run test:unit -w @proxi/api` |
+| Integration tests (local `proxi_test`) | `npm test` |
+
+- **Database:** `scripts/local-db.mjs` keeps a cluster in `.local/postgres`
+  (git-ignored), listening on `127.0.0.1:54329` only, with two databases:
+  `proxi_dev` for the app and `proxi_test` for automated tests.
+- **Uploads:** saved under `apps/api/.storage` (`STORAGE_DIR`, git-ignored).
+- **Email:** printed to the API console (`[mail:…]`) — sign-up codes, reset
+  links and customer links appear there. Nothing is sent, even if a Resend key
+  is present, unless `SEND_REAL_EMAIL="true"`.
+- **Demo login:** `demo@proxi.test` with `DEMO_PASSWORD` from `apps/api/.env`.
+  The seed prints a fresh customer portal link.
+
+## Environments
+
+| | Local (default) | Staging (explicit only) |
+| --- | --- | --- |
+| Settings file | `apps/api/.env` | `apps/api/.env.staging` (template: `.env.staging.example`) |
+| Database | `localhost:54329` | Supabase (session pooler) |
+| Used by | `npm run dev`, tests, `db:migrate`, `db:seed` | `db:status:staging`, `db:migrate:staging` |
+
+Safeguards:
+
+- Outside production, the API, seed, migration commands and tests refuse any
+  `DATABASE_URL`/`TEST_DATABASE_URL` that isn't on this machine
+  (`src/lib/database-target.ts`), so a wrong file can't silently use staging.
+- Staging commands need their own env file, `--target staging` (built into the
+  scripts) and an explicit `--confirm-staging`:
+
+  ```bash
+  npm run db:status:staging -w @proxi/api                        # read-only
+  npm run db:migrate:staging -w @proxi/api -- --confirm-staging
+  ```
+
+  Seeding and `migrate dev` never run against staging.
+- Commands print only `host:port/database`, never credentials.
+- Tests also refuse to use the same database as `DATABASE_URL`.
+
+To check isolation yourself:
+
+```bash
+DATABASE_URL="postgresql://x:y@db.example.com/postgres" npm run db:migrate
+```
+
+It must stop with "points at db.example.com, which is not on this machine".
 
 ## Configuration
 
-The API reads `apps/api/.env`; the web app reads `apps/web/.env.local`. Start
-from the checked-in `.env.example` files and keep real credentials in local
-environment files, not in Git. For deployments, provide the equivalent
-environment variables through your hosting provider.
+The API reads `apps/api/.env`; the web app reads `apps/web/.env.local`
+(`API_ORIGIN`, default `http://localhost:4000`). Start from the checked-in
+`.env.example` files and keep real credentials in local environment files, not
+in Git. For deployments, provide the equivalent environment variables through
+the hosting provider.
 
-The API connects directly to Supabase Postgres through Prisma; it does not use
-Supabase Auth or the Data API. Disable the Data API for this project unless you
-also configure Row Level Security for every exposed table. Set `DATABASE_URL`
-to the connection string shown under **Connect** in the Supabase dashboard. Use
-the session pooler connection (port 5432) for IPv4-only hosts, or the direct
-connection for hosts with IPv6 connectivity. Tell us where the API will run if
-it needs a serverless/transaction-pooler configuration.
+The API connects to Postgres through Prisma; it does not use Supabase Auth or
+the Data API. Disable the Data API for the Supabase project unless you also
+configure Row Level Security for every exposed table. Hosted environments use
+the Supabase session pooler connection (port 5432) with verified TLS (see
+Render below).
 
-Integration tests (`npm test`) need a disposable PostgreSQL database in
-`TEST_DATABASE_URL`: they run the real API and Prisma queries and clear their
-tables between cases, so never point it at development, staging or production
-data (the test config refuses to run if it equals `DATABASE_URL`). Any local
-Postgres 15+ works, for example:
-
-```bash
-docker run --rm -d -p 55432:5432 -e POSTGRES_PASSWORD=proxi -e POSTGRES_DB=proxi_test postgres:17
-TEST_DATABASE_URL="postgresql://postgres:proxi@localhost:55432/proxi_test" npm test
-```
-
-CI starts its own throwaway Postgres container, so no GitHub secret is needed.
-`npm run test:unit -w @proxi/api` runs the tests that need no database. Keep
-real database URLs private; neither an API key nor a service-role key is needed
-by this Prisma-based API.
+Integration tests (`npm test`) use `TEST_DATABASE_URL` (locally `proxi_test`):
+they run the real API and clear tables between cases. CI starts its own
+throwaway Postgres container, so no GitHub secret is needed. Neither an API key
+nor a service-role key is needed by this Prisma-based API.
 
 ## Render (API)
 
@@ -92,7 +140,7 @@ frontend stays on Cloudflare Workers and proxies `/api/*` to the Render URL
   `GET /api/v1/health/ready` (database and storage; `503` names which failed)
 - Deploys only after GitHub Actions passes (`autoDeployTrigger: checksPass`).
   Migrations are not run on deploy; apply them deliberately with
-  `npm run db:migrate`.
+  `npm run db:migrate:staging -w @proxi/api -- --confirm-staging`.
 
 In production the server refuses to start without:
 
@@ -160,8 +208,8 @@ Worker's real HTTPS origin.
 | `npm test` | API integration tests (Vitest; needs a disposable Postgres in `TEST_DATABASE_URL`) |
 | `npm run test:unit -w @proxi/api` | Run API tests that do not need a database |
 | `npm run typecheck` | Type-check both apps |
-| `npm run db:migrate` | Apply committed Prisma migrations to Supabase |
-| `npm run db:migrate:dev` | Create/apply a migration during development |
+| `npm run db:migrate` | Apply committed migrations to the **local** database (see Environments for staging) |
+| `npm run db:migrate:dev -w @proxi/api` | Create/apply a migration on the **local** database |
 | `npm run db:seed` | Seed demo data and print a fresh customer link |
 
 ## API (auth slice)

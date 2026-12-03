@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { assertLocalDatabase } from "./lib/database-target.js";
 
 const schema = z
   .object({
@@ -21,6 +22,14 @@ const schema = z
     /** Sender address; required only when Resend is configured. */
     MAIL_FROM: z.string().optional().transform((v) => v?.trim() || undefined),
     NODE_ENV: z.string().default("development"),
+    /**
+     * Outside production, email is printed to the console even when a Resend
+     * key is present. Set to "true" only to test real delivery on purpose.
+     */
+    SEND_REAL_EMAIL: z
+      .enum(["true", "false"])
+      .default("false")
+      .transform((v) => v === "true"),
     /**
      * PEM file of the CA that signs the database server's certificate (for
      * Supabase: the "Supabase Root 2021 CA", shipped in certs/). When set, the
@@ -53,5 +62,8 @@ export function loadEnv(source: Record<string, string | undefined> = process.env
   if (!parsed.success) {
     throw new Error(`Invalid environment: ${z.prettifyError(parsed.error)}`);
   }
+  // Anything that isn't production (local dev, tests, scripts) must use a
+  // database on this machine; never fall back to staging or production.
+  if (parsed.data.NODE_ENV !== "production") assertLocalDatabase(parsed.data.DATABASE_URL);
   return parsed.data;
 }

@@ -2,15 +2,19 @@
  * Local development seed. Creates a demo designer account, one customer order
  * and a fresh customer access link (printed to the console).
  *
- *   Designer login: demo@proxi.test / Proxi-demo-2026!
+ *   Designer login: demo@proxi.test with DEMO_PASSWORD from apps/api/.env
  *
  * Re-running is safe: it reuses the account and rotates the customer link.
  */
+import { assertLocalDatabase, databaseLabel } from "../src/lib/database-target.js";
 import { createPrismaClient } from "../src/lib/db.js";
 import { hashToken, randomToken } from "../src/lib/crypto.js";
 import { hashPassword } from "../src/lib/password.js";
 
-const db = createPrismaClient(process.env.DATABASE_URL ?? "");
+// Demo data is for the local database only; never seed staging or production.
+assertLocalDatabase(process.env.DATABASE_URL);
+console.log(`Seeding local database ${databaseLabel(process.env.DATABASE_URL!)}`);
+const db = createPrismaClient(process.env.DATABASE_URL!);
 const WEB_ORIGIN = process.env.WEB_ORIGIN ?? "http://localhost:3000";
 const DEMO_EMAIL = "demo@proxi.test";
 const DEMO_PASSWORD = process.env.DEMO_PASSWORD;
@@ -96,7 +100,7 @@ async function main() {
   });
 
   console.info("\nSeeded.");
-  console.info(`  Designer login:   ${DEMO_EMAIL} / ${DEMO_PASSWORD}`);
+  console.info(`  Designer login:   ${DEMO_EMAIL} (password: DEMO_PASSWORD in apps/api/.env)`);
   console.info(`  Order:            ${order.reference} (id ${order.id})`);
   console.info(`  Customer link:    ${WEB_ORIGIN}/access#${token}\n`);
 }

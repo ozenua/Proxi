@@ -7,6 +7,7 @@ dist
 .env
 .env.*
 !.env.example
+!.env.*.example
 coverage
 next-env.d.ts
 *.tsbuildinfo
@@ -16,3 +17,6 @@ next-env.d.ts
 # Local uploads (dev); production uses object storage
 apps/api/.storage
 apps/api/src/worker-configuration.d.ts
+
+# Local PostgreSQL cluster and logs (scripts/local-db.mjs)
+.local/

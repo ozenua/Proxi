@@ -85,8 +85,11 @@ export function mailerFromEnv(env: {
   RESEND_API_KEY?: string | null;
   MAIL_FROM?: string;
   NODE_ENV?: string;
+  SEND_REAL_EMAIL?: boolean;
 }): Mailer {
-  if (env.RESEND_API_KEY) {
+  // Local development prints email unless real delivery is explicitly requested.
+  const deliver = env.NODE_ENV === "production" || env.SEND_REAL_EMAIL === true;
+  if (env.RESEND_API_KEY && deliver) {
     const from = env.MAIL_FROM?.trim();
     if (!from) throw new Error("MAIL_FROM is required when RESEND_API_KEY is configured.");
     return resendMailer({ apiKey: env.RESEND_API_KEY, from });

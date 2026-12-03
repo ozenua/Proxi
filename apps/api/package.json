@@ -12,9 +12,12 @@
     "typecheck": "wrangler types src/worker-configuration.d.ts --config wrangler.jsonc && tsc -p tsconfig.json --noEmit",
     "test": "tsx --env-file-if-exists=.env ../../node_modules/vitest/vitest.mjs run",
     "test:unit": "vitest run --config vitest.unit.config.ts",
-    "db:migrate": "prisma migrate deploy",
-    "db:migrate:dev": "prisma migrate dev",
-    "db:seed": "tsx --env-file=.env prisma/seed.ts",
+    "db:migrate": "tsx --env-file-if-exists=.env scripts/db.ts migrate",
+    "db:migrate:dev": "tsx --env-file-if-exists=.env scripts/db.ts migrate-dev",
+    "db:status": "tsx --env-file-if-exists=.env scripts/db.ts status",
+    "db:seed": "tsx --env-file-if-exists=.env scripts/db.ts seed",
+    "db:migrate:staging": "tsx --env-file=.env.staging scripts/db.ts migrate --target staging",
+    "db:status:staging": "tsx --env-file=.env.staging scripts/db.ts status --target staging --confirm-staging",
     "postinstall": "prisma generate"
   },
   "dependencies": {

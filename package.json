@@ -11,6 +11,10 @@
     "build": "npm run build --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
+    "db:local:start": "node scripts/local-db.mjs start",
+    "db:local:stop": "node scripts/local-db.mjs stop",
+    "db:local:status": "node scripts/local-db.mjs status",
+    "db:local:reset": "node scripts/local-db.mjs reset && npm run db:migrate && npm run db:seed",
     "db:migrate": "npm run db:migrate -w @proxi/api",
     "db:seed": "npm run db:seed -w @proxi/api"
   },

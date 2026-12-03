@@ -7,6 +7,7 @@
  * prefixes their output, checks the ports first, and stops both together.
  */
 import { spawn } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
 import net from "node:net";
 
 const APPS = [
@@ -25,6 +26,34 @@ function portInUse(port) {
     });
     socket.once("error", () => resolve(false));
   });
+}
+
+// The API needs its local database; say how to start it instead of failing later.
+// (The API itself refuses any database that isn't on this machine.)
+const envFile = new URL("../apps/api/.env", import.meta.url);
+if (!existsSync(envFile)) {
+  console.error("apps/api/.env is missing. Create it from apps/api/.env.example (README › Local development).");
+  process.exit(1);
+}
+const dbUrl = /^DATABASE_URL="?([^"\n]+)"?/m.exec(readFileSync(envFile, "utf8"))?.[1];
+let db;
+try {
+  db = new URL(dbUrl);
+} catch {
+  console.error("DATABASE_URL in apps/api/.env is missing or not a URL.");
+  process.exit(1);
+}
+const dbHost = db.hostname.replace(/^\[|\]$/g, "");
+if (["localhost", "127.0.0.1", "::1"].includes(dbHost)) {
+  const up = await new Promise((resolve) => {
+    const socket = net.connect({ port: Number(db.port || 5432), host: dbHost === "localhost" ? "127.0.0.1" : dbHost });
+    socket.once("connect", () => (socket.destroy(), resolve(true)));
+    socket.once("error", () => resolve(false));
+  });
+  if (!up) {
+    console.error(`The local database isn't running on ${dbHost}:${db.port || 5432}. Start it with: npm run db:local:start`);
+    process.exit(1);
+  }
 }
 
 const busy = [];
