@@ -16,3 +16,13 @@ it("answers 503 DATABASE_UNAVAILABLE when the database can't be reached", async 
   expect(res.json().error.code).toBe("DATABASE_UNAVAILABLE");
   expect(res.body).not.toContain("127.0.0.1");
 });
+
+it("reports readiness per dependency without error details", async () => {
+  const app = await buildApp({ db: unreachable, mailer: memoryMailer(), env: loadEnv({ ...process.env, NODE_ENV: "test" }), storage: memoryStorage() });
+  const live = await app.inject({ method: "GET", url: "/api/v1/health" });
+  expect(live.statusCode).toBe(200);
+  const ready = await app.inject({ method: "GET", url: "/api/v1/health/ready" });
+  expect(ready.statusCode).toBe(503);
+  expect(ready.json().data).toEqual({ ok: false, database: "unavailable", storage: "ok" });
+  expect(ready.body).not.toContain("127.0.0.1");
+});

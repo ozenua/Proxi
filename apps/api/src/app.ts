@@ -113,7 +113,22 @@ export async function buildApp(deps: Deps) {
 
   // The API has no pages; send anyone who opens it in a browser to the web app.
   app.get("/", async (_request, reply) => reply.redirect(deps.env.WEB_ORIGIN));
+  // Liveness: the process is up (used by the host's health check).
   app.get("/api/v1/health", async () => ({ data: { ok: true } }));
+  // Readiness: the database answers and storage is reachable. Reports which
+  // part failed, never error details.
+  app.get("/api/v1/health/ready", async (_request, reply) => {
+    const within = <T,>(p: Promise<T>, ms = 4000) => Promise.race([p, new Promise<never>((_, reject) => setTimeout(() => reject(new Error("timeout")), ms))]);
+    const check = async (fn: () => Promise<unknown>) => within(fn()).then(() => "ok" as const, () => "unavailable" as const);
+    const storageForCheck = deps.storage ?? localStorage(deps.env.STORAGE_DIR);
+    const [database, storage] = await Promise.all([
+      check(() => deps.db.$queryRaw`SELECT 1`),
+      // A missing object is a normal answer; only errors (auth, network) fail.
+      check(() => storageForCheck.get("health/ready-probe")),
+    ]);
+    const ok = database === "ok" && storage === "ok";
+    return reply.status(ok ? 200 : 503).send({ data: { ok, database, storage } });
+  });
   await app.register(authRoutes(deps), { prefix: "/api/v1/auth" });
   await app.register(customerAccessRoutes(deps), { prefix: "/api/v1" });
   await app.register(workspaceRoutes(deps), { prefix: "/api/v1/workspace" });

@@ -1,5 +1,6 @@
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { AwsClient } from "aws4fetch";
 import { randomToken } from "./crypto.js";
 
 /**
@@ -73,6 +74,52 @@ export function r2Storage(bucket: R2BucketLike): Storage {
     async delete(key) {
       validateObjectKey(key);
       await bucket.delete(key);
+    },
+  };
+}
+
+/**
+ * Cloudflare R2 over its S3-compatible HTTPS API, for the Node server (the
+ * Worker uses the R2 binding instead). Requests are signed with SigV4 by
+ * aws4fetch; objects are private and only read back through the API.
+ */
+export function r2HttpBucket(opts: {
+  accountId: string;
+  bucket: string;
+  accessKeyId: string;
+  secretAccessKey: string;
+  fetchImpl?: typeof fetch;
+}): R2BucketLike {
+  const client = new AwsClient({ accessKeyId: opts.accessKeyId, secretAccessKey: opts.secretAccessKey, service: "s3", region: "auto" });
+  const doFetch = opts.fetchImpl ?? fetch;
+  const base = `https://${opts.accountId}.r2.cloudflarestorage.com/${encodeURIComponent(opts.bucket)}/`;
+  const send = async (method: "PUT" | "GET" | "DELETE", key: string, body?: Uint8Array) => {
+    // Exact-size copy. Never use `.buffer` of the input: a Node Buffer is often a
+    // view into a shared 8 KB pool, and Buffer#slice doesn't copy, so that would
+    // upload unrelated memory along with the file.
+    const payload = body ? new Uint8Array(body).buffer : undefined;
+    const signed = await client.sign(base + key.split("/").map(encodeURIComponent).join("/"), { method, body: payload });
+    return doFetch(signed);
+  };
+  const fail = async (what: string, res: Response) => {
+    // R2 error bodies are XML with a code and message; they never echo credentials.
+    const detail = (await res.text().catch(() => "")).slice(0, 300);
+    throw new Error(`R2 ${what} failed (${res.status}): ${detail}`);
+  };
+  return {
+    async put(key, value) {
+      const res = await send("PUT", key, value);
+      if (!res.ok) await fail("upload", res);
+    },
+    async get(key) {
+      const res = await send("GET", key);
+      if (res.status === 404) return null;
+      if (!res.ok) await fail("download", res);
+      return { arrayBuffer: () => res.arrayBuffer() };
+    },
+    async delete(key) {
+      const res = await send("DELETE", key);
+      if (!res.ok && res.status !== 404) await fail("delete", res);
     },
   };
 }

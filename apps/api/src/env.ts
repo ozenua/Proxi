@@ -21,11 +21,30 @@ const schema = z
     /** Sender address; required only when Resend is configured. */
     MAIL_FROM: z.string().optional().transform((v) => v?.trim() || undefined),
     NODE_ENV: z.string().default("development"),
+    /**
+     * PEM file of the CA that signs the database server's certificate (for
+     * Supabase: the "Supabase Root 2021 CA", shipped in certs/). When set, the
+     * Node server connects with TLS and verifies the certificate and hostname.
+     * Required in production.
+     */
+    DATABASE_CA_CERT_FILE: z.string().optional().transform((v) => v?.trim() || null),
+    /** Cloudflare R2 over its S3-compatible API (Node server). All four or none. */
+    R2_ACCOUNT_ID: z.string().optional().transform((v) => v?.trim() || null),
+    R2_BUCKET: z.string().optional().transform((v) => v?.trim() || null),
+    R2_ACCESS_KEY_ID: z.string().optional().transform((v) => v?.trim() || null),
+    R2_SECRET_ACCESS_KEY: z.string().optional().transform((v) => v?.trim() || null),
   })
   .refine((env) => !env.RESEND_API_KEY || Boolean(env.MAIL_FROM), {
     path: ["MAIL_FROM"],
     message: "MAIL_FROM is required when RESEND_API_KEY is configured.",
-  });
+  })
+  .refine(
+    (env) => {
+      const set = [env.R2_ACCOUNT_ID, env.R2_BUCKET, env.R2_ACCESS_KEY_ID, env.R2_SECRET_ACCESS_KEY].filter(Boolean).length;
+      return set === 0 || set === 4;
+    },
+    { path: ["R2_ACCOUNT_ID"], message: "Set all of R2_ACCOUNT_ID, R2_BUCKET, R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY, or none." },
+  );
 
 export type Env = z.infer<typeof schema>;
 

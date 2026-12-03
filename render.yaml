@@ -1,0 +1,55 @@
+# Render Blueprint: the Proxi API (apps/api, Fastify on Node) as a web service.
+# The frontend stays on Cloudflare Workers (vinext); see README › Render.
+# Secrets are never stored here: entries marked `sync: false` are entered once
+# in the Render dashboard when the Blueprint is first applied.
+services:
+  - type: web
+    name: proxi-api
+    runtime: node
+    # Same region as the Supabase project (AWS eu-west-1) is not offered; Frankfurt is the closest.
+    region: frankfurt
+    # Free instances sleep after 15 minutes idle (first request then takes ~1 minute).
+    plan: free
+    branch: main
+    # Install only the API workspace plus root tools (wrangler, used by the build's type generation).
+    # --include=dev: TypeScript and Prisma CLI are dev dependencies but are needed to build.
+    buildCommand: npm ci --include=dev --workspace=@proxi/api --include-workspace-root && npm run build --workspace=@proxi/api
+    startCommand: npm run start --workspace=@proxi/api
+    healthCheckPath: /api/v1/health
+    # Deploy a commit only after GitHub Actions (typecheck, tests, builds) passes for it.
+    autoDeployTrigger: checksPass
+    buildFilter:
+      paths:
+        - apps/api/**
+        - package.json
+        - package-lock.json
+        - render.yaml
+        - .nvmrc
+    envVars:
+      - key: NODE_VERSION
+        value: 22.23.0
+      - key: NODE_ENV
+        value: production
+      - key: COOKIE_SECURE
+        value: "true"
+      # Supabase session pooler connection string (Connect → Session pooler, port 5432).
+      # No ?sslmode in the URL: TLS is configured by DATABASE_CA_CERT_FILE below.
+      - key: DATABASE_URL
+        sync: false
+      # Relative to apps/api (npm runs the start script there).
+      - key: DATABASE_CA_CERT_FILE
+        value: certs/supabase-root-2021-ca.pem
+      # HTTPS origin of the frontend Worker (CSRF origin check and links in emails).
+      - key: WEB_ORIGIN
+        sync: false
+      # Cloudflare R2 over the S3 API: an R2 API token scoped to this bucket (Object Read & Write).
+      - key: R2_ACCOUNT_ID
+        sync: false
+      - key: R2_BUCKET
+        value: proxi-test-uploads
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
+      # Email stays off until a sender domain is verified in Resend:
+      # leave RESEND_API_KEY and MAIL_FROM unset.

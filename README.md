@@ -78,10 +78,43 @@ CI starts its own throwaway Postgres container, so no GitHub secret is needed.
 real database URLs private; neither an API key nor a service-role key is needed
 by this Prisma-based API.
 
+## Render (API)
+
+The Fastify API runs on Render as a Node web service, defined in
+`render.yaml`. It can't run as a Cloudflare Worker: Fastify's router
+(find-my-way) generates code with `new Function`, which Workers forbid. The
+frontend stays on Cloudflare Workers and proxies `/api/*` to the Render URL
+(`API_ORIGIN`), so session cookies stay first-party.
+
+- Build: `npm ci --include=dev --workspace=@proxi/api --include-workspace-root && npm run build --workspace=@proxi/api`
+- Start: `npm run start --workspace=@proxi/api` (Node 22.23, `PORT` from Render)
+- Health: `GET /api/v1/health` (liveness, used by Render) and
+  `GET /api/v1/health/ready` (database and storage; `503` names which failed)
+- Deploys only after GitHub Actions passes (`autoDeployTrigger: checksPass`).
+  Migrations are not run on deploy; apply them deliberately with
+  `npm run db:migrate`.
+
+In production the server refuses to start without:
+
+- `DATABASE_URL`: the Supabase **session pooler** string, without `?sslmode`.
+- `DATABASE_CA_CERT_FILE`: `certs/supabase-root-2021-ca.pem`. The connection
+  uses TLS and verifies the certificate and hostname against this public CA.
+  Its SHA-256 fingerprint is in the file; compare it with the certificate from
+  Supabase → Project Settings → Database → SSL Configuration.
+- `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`: an
+  R2 API token with Object Read & Write on the bucket only. Render's disk is
+  wiped on every deploy, so uploads must go to R2.
+
+Also set `WEB_ORIGIN` to the frontend's HTTPS origin. Email stays disabled
+until a sender domain is verified (leave `RESEND_API_KEY`/`MAIL_FROM` unset):
+sign-up codes, password resets and invitations can't be sent until then.
+
 ## Cloudflare staging
 
-The staging frontend runs on Workers via vinext; the Fastify API runs as a
-separate Worker. The API uses a Hyperdrive binding to a dedicated staging
+The staging frontend runs on Workers via vinext; the Fastify API runs on
+Render (see above). The API Worker configuration below (`apps/api/wrangler.jsonc`,
+`src/worker.ts`) is kept for reference but cannot serve requests: Fastify
+fails to start on Workers. It used a Hyperdrive binding to a dedicated staging
 Supabase project and an R2 bucket named `proxi-test-uploads`. Do not point
 Hyperdrive at production data. Its SQL response cache is disabled to preserve
 fresh reads for authentication and transactional operations. Set `WEB_ORIGIN`
