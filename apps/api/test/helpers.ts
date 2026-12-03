@@ -1,10 +1,10 @@
-import { PrismaClient } from "@prisma/client";
 import { buildApp } from "../src/app.js";
 import { loadEnv } from "../src/env.js";
+import { createPrismaClient } from "../src/lib/db.js";
 import { memoryMailer } from "../src/lib/mailer.js";
 import { memoryStorage } from "../src/lib/storage.js";
 
-export const db = new PrismaClient();
+export const db = createPrismaClient(process.env.DATABASE_URL ?? "");
 export const ORIGIN = "http://localhost:3000";
 
 export async function makeApp() {

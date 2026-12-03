@@ -13,6 +13,22 @@ export interface Storage {
   delete(key: string): Promise<void>;
 }
 
+type R2BucketLike = {
+  put(key: string, value: Uint8Array): Promise<unknown>;
+  get(key: string): Promise<{ arrayBuffer(): Promise<ArrayBuffer> } | null>;
+  delete(key: string): Promise<void>;
+};
+
+function objectKey(prefix: string): string {
+  const safePrefix = prefix.replace(/[^a-z0-9/_-]/gi, "").replace(/^\/+|\/+$/g, "");
+  if (!safePrefix) throw new Error("Invalid storage prefix");
+  return `${safePrefix}/${randomToken(18)}`;
+}
+
+function validateObjectKey(key: string): void {
+  if (!/^[a-z0-9_-]+(?:\/[a-z0-9_-]+)*$/i.test(key)) throw new Error("Invalid storage key");
+}
+
 export function localStorage(root: string): Storage {
   const base = path.resolve(root);
   const resolve = (key: string) => {
@@ -38,6 +54,25 @@ export function localStorage(root: string): Storage {
     },
     async delete(key) {
       await rm(resolve(key), { force: true });
+    },
+  };
+}
+
+export function r2Storage(bucket: R2BucketLike): Storage {
+  return {
+    async put(prefix, bytes) {
+      const key = objectKey(prefix);
+      await bucket.put(key, bytes);
+      return key;
+    },
+    async get(key) {
+      validateObjectKey(key);
+      const object = await bucket.get(key);
+      return object ? Buffer.from(await object.arrayBuffer()) : null;
+    },
+    async delete(key) {
+      validateObjectKey(key);
+      await bucket.delete(key);
     },
   };
 }

@@ -6,14 +6,18 @@
  *
  * Re-running is safe: it reuses the account and rotates the customer link.
  */
-import { PrismaClient } from "@prisma/client";
+import { createPrismaClient } from "../src/lib/db.js";
 import { hashToken, randomToken } from "../src/lib/crypto.js";
 import { hashPassword } from "../src/lib/password.js";
 
-const db = new PrismaClient();
+const db = createPrismaClient(process.env.DATABASE_URL ?? "");
 const WEB_ORIGIN = process.env.WEB_ORIGIN ?? "http://localhost:3000";
 const DEMO_EMAIL = "demo@proxi.test";
-const DEMO_PASSWORD = "Proxi-demo-2026!";
+const DEMO_PASSWORD = process.env.DEMO_PASSWORD;
+
+if (!DEMO_PASSWORD) {
+  throw new Error("Set DEMO_PASSWORD in apps/api/.env before running the local seed.");
+}
 
 async function main() {
   let user = await db.user.findUnique({ where: { email: DEMO_EMAIL } });

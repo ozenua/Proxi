@@ -5,22 +5,27 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch --env-file=.env src/server.ts",
-    "build": "tsc -p tsconfig.json",
+    "build": "wrangler types src/worker-configuration.d.ts --config wrangler.jsonc && tsc -p tsconfig.json",
     "start": "node --env-file=.env dist/server.js",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run",
-    "db:migrate": "prisma migrate dev",
+    "typecheck": "wrangler types src/worker-configuration.d.ts --config wrangler.jsonc && tsc -p tsconfig.json --noEmit",
+    "test": "tsx --env-file=.env ../../node_modules/vitest/vitest.mjs run",
+    "test:unit": "vitest run --config vitest.unit.config.ts",
+    "db:migrate": "prisma migrate deploy",
+    "db:migrate:dev": "prisma migrate dev",
     "db:seed": "tsx --env-file=.env prisma/seed.ts",
     "postinstall": "prisma generate"
   },
   "dependencies": {
     "@fastify/cookie": "^11.0.2",
     "@fastify/rate-limit": "^10.3.0",
+    "@prisma/adapter-pg": "^6.19.3",
     "@prisma/client": "^6.19.3",
     "fastify": "^5.6.1",
+    "pg": "^8.16.3",
     "zod": "^4.1.12"
   },
   "devDependencies": {
+    "@types/pg": "^8.23.1",
     "@types/node": "^24.0.0",
     "prisma": "^6.19.3",
     "tsx": "^4.20.6",

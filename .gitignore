@@ -14,3 +14,4 @@ next-env.d.ts
 
 # Local uploads (dev); production uses object storage
 apps/api/.storage
+apps/api/src/worker-configuration.d.ts

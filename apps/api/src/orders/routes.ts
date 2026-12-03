@@ -85,10 +85,11 @@ export function orderRoutes({ db }: Deps) {
         ...(query.q
           ? {
               OR: [
-                { reference: { contains: query.q } },
-                { title: { contains: query.q } },
-                { customer: { firstName: { contains: query.q } } },
-                { customer: { lastName: { contains: query.q } } },
+                // Case-insensitive on Postgres (SQLite's LIKE already was).
+                { reference: { contains: query.q, mode: "insensitive" } },
+                { title: { contains: query.q, mode: "insensitive" } },
+                { customer: { firstName: { contains: query.q, mode: "insensitive" } } },
+                { customer: { lastName: { contains: query.q, mode: "insensitive" } } },
                 { customer: { email: { contains: query.q.toLowerCase() } } },
               ],
             }

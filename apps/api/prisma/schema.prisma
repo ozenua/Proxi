@@ -1,15 +1,12 @@
-// Proxi data model — authentication slice.
-//
-// SQLite is used for local development. String columns stand in for enums so
-// the same schema runs on SQLite and PostgreSQL; allowed values are enforced
-// in application code (see src/lib/constants.ts).
+// Proxi data model — PostgreSQL on Supabase.
 
 generator client {
   provider = "prisma-client-js"
+  engineType = "client"
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
   url      = env("DATABASE_URL")
 }
 

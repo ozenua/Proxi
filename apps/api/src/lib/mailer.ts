@@ -80,9 +80,21 @@ export function resendMailer(opts: { apiKey: string; from: string; fetchImpl?: t
   };
 }
 
-/** Resend when an API key is configured, otherwise print to the console. */
-export function mailerFromEnv(env: { RESEND_API_KEY?: string | null; MAIL_FROM: string }): Mailer {
-  return env.RESEND_API_KEY ? resendMailer({ apiKey: env.RESEND_API_KEY, from: env.MAIL_FROM }) : consoleMailer;
+/** Resend in configured deployments; only local development prints email contents. */
+export function mailerFromEnv(env: {
+  RESEND_API_KEY?: string | null;
+  MAIL_FROM: string;
+  NODE_ENV?: string;
+}): Mailer {
+  if (env.RESEND_API_KEY) return resendMailer({ apiKey: env.RESEND_API_KEY, from: env.MAIL_FROM });
+  if (env.NODE_ENV === "production") {
+    return {
+      async send() {
+        throw new Error("RESEND_API_KEY is required to send email in production.");
+      },
+    };
+  }
+  return consoleMailer;
 }
 
 /** Collects mail in memory; used by tests. */

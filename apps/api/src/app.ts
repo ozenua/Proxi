@@ -1,6 +1,7 @@
 import cookie from "@fastify/cookie";
 import rateLimit from "@fastify/rate-limit";
 import Fastify, { type FastifyError } from "fastify";
+import { Prisma } from "@prisma/client";
 import type { Env } from "./env.js";
 import { authRoutes } from "./auth/routes.js";
 import { customerAccessRoutes } from "./customer-access/routes.js";
@@ -74,6 +75,25 @@ export async function buildApp(deps: Deps) {
     if ((err as FastifyError).validation || status === 400) {
       return reply.status(400).send({
         error: { code: "VALIDATION_ERROR", message: "The request could not be read.", details: {} },
+        meta: { request_id: request.id },
+      });
+    }
+    // Database unreachable (wrong host, network, paused project): say so plainly
+    // instead of a generic 500 with a stack trace on every request.
+    const databaseUnavailable =
+      (err as Error).name === "PrismaClientInitializationError" ||
+      (err instanceof Prisma.PrismaClientKnownRequestError &&
+        ["P1000", "P1001", "P1002", "P1017", "P2024"].includes(err.code));
+    if (databaseUnavailable) {
+      request.log.error(
+        {
+          reqId: request.id,
+          code: err instanceof Prisma.PrismaClientKnownRequestError ? err.code : "INITIALIZATION_ERROR",
+        },
+        "database unavailable — check the database connection configuration",
+      );
+      return reply.status(503).send({
+        error: { code: "DATABASE_UNAVAILABLE", message: "Proxi can’t reach its database right now. Please try again shortly.", details: {} },
         meta: { request_id: request.id },
       });
     }

@@ -29,6 +29,13 @@ describe("Resend mailer", () => {
     expect(mailerFromEnv({ RESEND_API_KEY: null, MAIL_FROM: "x" })).toBe(consoleMailer);
   });
 
+  it("does not print email contents to logs in production when Resend is unconfigured", async () => {
+    const mailer = mailerFromEnv({ RESEND_API_KEY: null, MAIL_FROM: "x", NODE_ENV: "production" });
+    await expect(mailer.send({ kind: "signup_code", to: "a@b.co", code: "123456" })).rejects.toThrow(
+      "RESEND_API_KEY is required to send email in production.",
+    );
+  });
+
   it("escapes customer-supplied text in HTML and keeps details out of the subject", () => {
     const mail = renderMail({ kind: "customer_invitation", to: "a@b.co", url: "https://x/access#t", businessName: "Oz <Studio>", orderReference: "ORD-0001", orderTitle: "Wedding", message: "<script>alert(1)</script>" });
     expect(mail.html).not.toContain("<script>");

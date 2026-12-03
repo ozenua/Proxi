@@ -23,19 +23,20 @@ dashboard and order-creation flow, and customer access links:
 
 ```
 apps/
-  api/   Fastify + Prisma (SQLite in dev) — REST under /api/v1
+  api/   Fastify + Prisma (Supabase Postgres) — REST under /api/v1
   web/   Next.js (App Router) — proxies /api/* to the API
 ```
 
 ## Getting started
 
-Requires Node 20+.
+Requires Node 22.23+ (or 24.22+) and a Supabase project for the API, plus a
+separate Supabase project for integration tests.
 
 ```bash
 npm install
 cp apps/api/.env.example apps/api/.env
 cp apps/web/.env.example apps/web/.env.local
-npm run db:migrate                            # creates apps/api/prisma/dev.db
+npm run db:migrate                            # applies migrations to Supabase
 npm run db:seed                               # demo designer + a customer link
 npm run dev                                   # api :4000 + web :3000, side by side
 ```
@@ -43,8 +44,8 @@ npm run dev                                   # api :4000 + web :3000, side by s
 Emails are printed to the API console in development (`[mail:…]`), so the
 sign-up code, reset link and customer invitation link appear there.
 
-Seeded designer login: `demo@proxi.test` / `Proxi-demo-2026!`.
-The seed also prints a customer link such as `http://localhost:3000/access#…`.
+Set `DEMO_PASSWORD` in `apps/api/.env` before running the local seed. The seed
+prints the demo email and a fresh customer link; do not seed production data.
 
 ## Configuration
 
@@ -53,14 +54,47 @@ from the checked-in `.env.example` files and keep real credentials in local
 environment files, not in Git. For deployments, provide the equivalent
 environment variables through your hosting provider.
 
+The API connects directly to Supabase Postgres through Prisma; it does not use
+Supabase Auth or the Data API. Disable the Data API for this project unless you
+also configure Row Level Security for every exposed table. Set `DATABASE_URL`
+to the connection string shown under **Connect** in the Supabase dashboard. Use
+the session pooler connection (port 5432) for IPv4-only hosts, or the direct
+connection for hosts with IPv6 connectivity. Tell us where the API will run if
+it needs a serverless/transaction-pooler configuration.
+
+Set `TEST_DATABASE_URL` to a separate Supabase test project. The integration
+tests clear their tables between cases, so this must not point at development
+or production data. Add the same URL as the `TEST_DATABASE_URL` GitHub Actions
+secret for CI. Keep both database URLs private; neither an API key nor a
+service-role key is needed by this Prisma-based API.
+
+## Cloudflare staging
+
+The staging frontend runs on Workers via vinext; the Fastify API runs as a
+separate Worker. The API uses a Hyperdrive binding to a dedicated staging
+Supabase project and an R2 bucket named `proxi-test-uploads`. Do not point
+Hyperdrive at production data. Configure `RESEND_API_KEY` as an API Worker
+secret, and set `WEB_ORIGIN` and `MAIL_FROM` as Worker variables. `WEB_ORIGIN`
+must be the frontend's generated `workers.dev` URL; `MAIL_FROM` must use a
+sender domain verified in Resend. The frontend build also needs `API_ORIGIN`
+set to the API Worker URL. No production domain or DNS change is required.
+
+The API Worker expects a Hyperdrive configuration ID and the named R2 bucket
+in `apps/api/wrangler.jsonc`. Replace the Hyperdrive placeholder only after
+creating it with the staging database's direct Supabase connection string.
+Never put that connection string, the Resend key, or any database credential
+in GitHub source or a public frontend variable.
+
 ## Scripts
 
 | Command | What it does |
 | --- | --- |
 | `npm run dev` | Run API and web together (output prefixed `[api]` / `[web]`; Ctrl+C stops both) |
-| `npm test` | API integration tests (Vitest, separate `test.db`) |
+| `npm test` | API integration tests (Vitest, separate Supabase test project) |
+| `npm run test:unit -w @proxi/api` | Run API tests that do not need a database |
 | `npm run typecheck` | Type-check both apps |
-| `npm run db:migrate` | Apply Prisma migrations |
+| `npm run db:migrate` | Apply committed Prisma migrations to Supabase |
+| `npm run db:migrate:dev` | Create/apply a migration during development |
 | `npm run db:seed` | Seed demo data and print a fresh customer link |
 
 ## API (auth slice)
@@ -223,6 +257,6 @@ Responses use the PRD envelope: `{ data, meta: { request_id } }` or
 
 ## Decisions still open (PRD §40)
 
-Email provider, production database (schema is Postgres-compatible), customer
-link expiry policy (`CUSTOMER_LINK_EXPIRY_DAYS`), Google OAuth credentials, and
-file storage (logos are stored in the database until object storage is chosen).
+Email provider, customer link expiry policy (`CUSTOMER_LINK_EXPIRY_DAYS`),
+Google OAuth credentials, and file storage (logos are stored in the database
+until object storage is chosen).
