@@ -185,12 +185,12 @@ function GarmentDetailView({ id }: { id: string }) {
             {g.description && <p className={s.body}>{g.description}</p>}
           </Card>
 
-          <Card title="Designs & references" id="garment-designs" action={!readOnly && !archived && <Link href={sectionHref(order.id, "designs")} className={s.link}>Upload in Designs</Link>}>
+          <Card title="Designs & references" id="garment-designs" action={!readOnly && !archived && <Link href={sectionHref(order.id, "garments", null, "design")} className={s.link}>Upload in Garments</Link>}>
             {g.designs.length ? (
               <ul className={s.list}>
                 {g.designs.map((d) => (
                   <li key={d.id} className={s.listItem}>
-                    <Link href={sectionHref(order.id, "designs", d.id)} className={s.rowLink}>
+                    <Link href={sectionHref(order.id, "garments", d.id, "design")} className={s.rowLink}>
                       <span className={s.listBody}>
                         <span className={s.listTitle}>
                           {d.title} · v{d.version}
@@ -216,7 +216,7 @@ function GarmentDetailView({ id }: { id: string }) {
             <ul className={s.list}>
               {g.fittings.map((f) => (
                 <li key={f.id} className={s.listItem}>
-                  <Link href={sectionHref(order.id, "fittings", f.id)} className={s.rowLink}>
+                  <Link href={sectionHref(order.id, "production", f.id, "fittings")} className={s.rowLink}>
                     <span className={s.listTitle}>{f.title}</span>
                     <span className={s.small}>{dateTime(f.starts_at)}</span>
                   </Link>
@@ -224,7 +224,7 @@ function GarmentDetailView({ id }: { id: string }) {
               ))}
               {g.adjustments.map((a) => (
                 <li key={a.id} className={s.listItem}>
-                  <Link href={sectionHref(order.id, "adjustments", a.id)} className={s.rowLink}>
+                  <Link href={sectionHref(order.id, "production", a.id, "alterations")} className={s.rowLink}>
                     <span className={s.listTitle}>{a.title}</span>
                     <Badge tone={ADJUSTMENT_STATUS[a.status].tone}>{ADJUSTMENT_STATUS[a.status].label}</Badge>
                   </Link>

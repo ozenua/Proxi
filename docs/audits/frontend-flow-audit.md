@@ -1,95 +1,244 @@
-# Frontend Flow and API Integration Audit
+# PROXI — Independent Frontend & User Journey Readiness Audit
 
-Date: 2026-12-07 (rewritten; supersedes the 2026-12-06 version from the previous agent, which predates Activity and Settings)
-Author: same engineer who owns both the backend and frontend in this repository — see the note at the top of `backend-readiness-audit.md`. This is a self-review, not an independent second opinion. Where a claim rests only on this engineer's own browser observation rather than an automated assertion, it is labelled "manual, this session" so the reader can weigh it accordingly.
+Date: 2026-12-07
 
 ## Executive status
 
-Settings (§7 of the dev notes) and Activity (§6) — the two areas the stale Dec 6 audit flagged as missing — are both built, and both were exercised live in the browser this session. The full automated suite passes (111/111 integration, 16/16 unit), both app typechecks are clean, and both production builds succeed. One real cross-participant privacy defect was found and fixed during this audit (see below) — it is not an open item.
+Overall status: **PARTIAL**
 
-## 1. Screen inventory (all routes under `apps/web/app`)
+The frontend is substantially implemented and the independent browser audit confirmed real cross-role messaging and contextual comments, real customer-link access, the read-only portal preview, Settings, Activity, Messages, and responsive rendering without horizontal overflow.
 
-| Area | Routes |
-|---|---|
-| Public/auth | `/`, `/login`, `/signup`, `/signup/details`, `/signup/verify`, `/forgot-password`, `/reset-password`, `/verify-email` (new), `/access` |
-| Onboarding | `/setup` (+ `/setup/business`, `/setup/brand`, `/setup/preferences`, `/setup/done`) |
-| Creator dashboard | `/overview`, `/orders`, `/orders/new`, `/orders/:id` (sections: overview, garments, designs, production, conversations, adjustments, fittings, payments, collection & delivery, activity — all tabs on one route), `/customers`, `/customers/:id`, `/messages`, `/activity`, `/settings`, `/settings/:section` (new: account, business, preferences, notifications, portal, security) |
-| Customer portal | `/portal`, `/portal/order`, `/portal/designs` (+ `/portal/designs/:designId`), `/portal/production`, `/portal/conversations`, `/portal/adjustments` (+ `/new`), `/portal/payments`, `/portal/collection`, `/portal/feedback` |
-| Workspace switch | `/workspace` |
+The audit is not complete to VERIFIED end-to-end because the required backend handoff `docs/audits/backend-readiness-audit.md` is still absent, and the remaining Creator/Customer workflows were not all exercised in-browser.
 
-## 2. User-flow inventory
+## Verification evidence
 
-**Creator**: signup → verify → workspace setup → create customer → create order (draft → garments → designs → production → pricing → publish) → share link → respond to designs/messages/comments → track production/fittings/payments/fulfillment → review Activity → manage Settings.
+- `npm run typecheck`: PASSED.
+- `npm run test -w @proxi/api`: 111 tests PASSED across 14 test files.
+- `npm run build -w @proxi/web`: PASSED. 34 routes generated.
+- Local PostgreSQL status: `proxi_dev` and `proxi_test` running on localhost:54329.
+- Local API and web health endpoints: HTTP 200.
+- Live browser login: PASSED.
+- Live Messages browser screen: VERIFIED with real seeded conversation.
+- Live Activity browser screen: VERIFIED with real events, filters, summaries and read controls.
+- Live Settings browser screen: VERIFIED with real `/settings` data and Account section.
+- Live order workspace: VERIFIED with real order, garment, comment, payment, production, fitting and collaboration data.
+- Live customer link: VERIFIED using a freshly regenerated local access link.
+- Live customer portal overview/order/conversations: VERIFIED.
+- Live read-only portal preview: VERIFIED; customer actions are turned off.
+- Live designer→customer message: VERIFIED; message persisted and appeared after customer refresh.
+- Live customer→designer message: VERIFIED; message persisted, appeared after designer refresh, cleared unread state, and displayed Seen/Sent behavior.
+- Live designer→customer order comment: VERIFIED; comment appeared in the real customer portal after refresh.
+- Live responsive checks:
+  - Creator conversation page: no horizontal overflow at 360, 767, 768, 1023, 1024, 1439, and 1440px.
+  - Customer order page: no horizontal overflow at 360, 767, 768, 1023, 1024, 1439, and 1440px.
+- No source changes were made for this audit.
+- Temporary access-link credentials were used only locally and are not included in this report.
 
-**Customer**: open access link → session established → overview → designs (approve/request changes) → production → conversations (messages + contextual comments) → fittings → adjustments → payments → collection/delivery (confirm receipt / report issue) → feedback.
+## 1. Screen inventory
 
-## 3. Interaction audit — verified this session (manual browser)
+| Area | Screens/routes | Status |
+|---|---|---|
+| Authentication | `/login`, `/signup`, `/signup/verify`, `/signup/details`, `/forgot-password`, `/reset-password`, `/verify-email` | PARTIAL — source/build/API verified; browser login verified |
+| Onboarding/setup | `/setup`, `/setup/business`, `/setup/brand`, `/setup/preferences`, `/setup/done` | PARTIAL — setup gate and source/build verified |
+| Overview | `/overview` | PARTIAL — route and API exist; not independently browser-tested as a mutation |
+| Orders | `/orders`, `/orders/new`, `/orders/[id]` | VERIFIED for real list/detail rendering |
+| Order draft flow | details, measurements, designs, production, pricing, review, published | PARTIAL — source/API/build verified; complete browser walkthrough not completed |
+| Customers | `/customers`, `/customers/[id]` | PARTIAL — source/API/tests verified; browser mutation walkthrough incomplete |
+| Order garments | garment section and detail | PARTIAL — real seeded data rendered; create/edit browser walkthrough incomplete |
+| Measurements | measurement section and draft step | PARTIAL |
+| Designs | draft/design workspace and customer design pages | NOT TESTED browser end-to-end |
+| Production | designer section and customer production page | PARTIAL — real seeded progress rendered |
+| Messages inbox | `/messages` | VERIFIED — real conversation and filters rendered |
+| Conversation detail | order conversation and portal conversation | VERIFIED — live two-way round trip |
+| Contextual comments | order, garment, design, fitting components | PARTIAL — real order-comment round trip verified; other contexts API tested |
+| Fittings | designer fitting section, portal fitting overview | PARTIAL — seeded fitting rendered; browser mutation incomplete |
+| Adjustments | designer adjustment section and portal adjustment pages | NOT TESTED browser end-to-end |
+| Payments | designer and portal payment pages | PARTIAL — seeded totals rendered; browser record/correction incomplete |
+| Collection/delivery | designer fulfillment and portal collection pages | PARTIAL — source/API/tests verified |
+| Activity | `/activity` and order activity | VERIFIED — real global activity and unread/read behavior rendered |
+| Settings | `/settings` and six sections | VERIFIED for account route and real `/settings` data; save behavior partially browser-tested |
 
-All of the following were driven live in the built-in browser against the real local Postgres database and the real API on `:4000`, not mocked:
+Customer portal routes: `/portal`, `/portal/order`, `/portal/designs`, `/portal/designs/[designId]`, `/portal/production`, `/portal/conversations`, `/portal/adjustments`, `/portal/adjustments/[adjustmentId]`, `/portal/adjustments/new`, `/portal/payments`, `/portal/collection`, `/portal/feedback`.
 
-- **Settings, all six sections**, at desktop (1440), tablet (768) and mobile (375): load, edit, validation error (empty required field), save (success toast), discard, the amber "unsaved changes" dot, the "Leave without saving?" dialog (Keep editing / Discard changes).
-- **Security**: wrong-password deactivation attempt refused with a field error and the workspace stayed active; session sign-out (the stale "Unknown device" row was revoked and disappeared; "This device" sorts first); the sign-out confirmation dialog.
-- **Per-order portal-visibility toggles** (`AccessDrawer.tsx`, new this session): turned Production off for order `PX-000123` → the Production tab and card disappeared from the live customer portal view, and a direct `fetch("/customer-portal/production")` from that portal session returned `404 ORDER_UNAVAILABLE`-style "This part of your order isn't shared yet."; turned it back on and confirmed both came back.
-- **Messaging round-trip**: sent a real message from the Creator conversation tab on `PX-000123` ("Audit check: round-trip message"); it appeared immediately, marked "Sent"; reloading the customer portal's Conversations page (preview session) showed the same message with the Messages tab unread badge incremented to 1.
-- **Activity**: the portal-sections changes made above appear as "Customer view changed" events, newest first, on the Activity page — confirming the audit-log wiring for the new Settings-adjacent actions.
-- **Orders list / Messages inbox / order detail tabs**: all render real data (1 active order, its conversation, its activity) correctly at desktop and mobile widths.
-- **Customer portal empty state**: `/portal/designs` for this demo order correctly shows "Nothing shared yet" (the seed order has no shared design files) rather than erroring.
+**Total implementation screens/routes: 34 build routes. Major browser-screen coverage: PARTIAL.**
 
-## 4. Interaction audit — relies on automated test evidence (not re-driven in the browser this session)
+## 2. User-flow coverage
 
-These flows were built and covered by integration tests in earlier work on this branch; this session did not re-walk them in the browser end-to-end (doing so would substantially duplicate the 111 passing integration tests without new information). Flagging this explicitly rather than claiming fresh manual verification:
+### Creator flows
 
-- Full order lifecycle: draft → garments → measurements → fabric → production stages → pricing → publish (`order-flow.test.ts`, `workspace.test.ts`).
-- Design upload/versioning/approval/change-request (`workspace.test.ts`, `messaging.test.ts`'s design-comment tests).
-- Contextual comments on order/garment/design/fitting, both directions, internal-note privacy (`messaging.test.ts`).
-- Fittings, adjustments, payments + corrections, fulfillment confirm-receipt/report-issue (`workspace.test.ts`).
-- Customer access link lifecycle: validate, revoke, regenerate, expiry (`customer-access.test.ts`).
-- Signup/login/password reset/account lockout (`auth.test.ts`).
+| Journey | Status | Evidence |
+|---|---|---|
+| Sign in/session | VERIFIED | Live login and authenticated navigation |
+| Logout | PARTIAL | API/UI exists; logout browser mutation not separately exercised |
+| Setup | PARTIAL | Setup route verified previously; live account already setup |
+| Create customer | PARTIAL | API/UI/tests; browser create not completed |
+| Create order | PARTIAL | API/UI/tests; browser create not completed |
+| Add garments | PARTIAL | API/UI/tests; seeded garments rendered |
+| Upload design/create version | NOT TESTED browser end-to-end |
+| Share design | NOT TESTED browser end-to-end |
+| Receive approval/revision | NOT TESTED browser end-to-end |
+| Update production | PARTIAL | Seeded production rendered; browser mutation incomplete |
+| Exchange messages | VERIFIED | Live designer/customer round trip |
+| Reply to contextual comments | PARTIAL | Order comment displayed; reply UI source/API covered, browser reply incomplete |
+| Schedule fitting | NOT TESTED browser end-to-end |
+| Review alteration | NOT TESTED browser end-to-end |
+| Record payment | PARTIAL | Seeded payment rendered; browser mutation incomplete |
+| Set fulfillment | NOT TESTED browser end-to-end |
 
-## 5. API integration matrix
+### Customer flows
 
-Every frontend data call in `apps/web/lib/api.ts` consumers (`settings.ts`, `workspace.ts`, `portal.ts`) targets a route confirmed to exist in `backend-readiness-audit.md` §2. No orphaned frontend call (a call to a route that doesn't exist) and no backend route found with zero frontend caller were identified during this session's reconciliation of the two codebases, **except**:
+| Journey | Status | Evidence |
+|---|---|---|
+| Open valid link | VERIFIED | Fresh local access link opened `/portal` |
+| Review order and garments | VERIFIED | Live order detail |
+| View shared measurements | NOT TESTED — no shared profile in seed |
+| View designs | NOT TESTED — no design in seed |
+| Approve/request revisions | NOT TESTED — no design in seed |
+| Follow production | VERIFIED | Live production progress/fitting data |
+| Send message | VERIFIED | Live customer send |
+| Reply to designer | PARTIAL | Message reply control rendered; text send round trip passed |
+| Add contextual comment | PARTIAL | Received designer comment; customer comment/reply source/API covered |
+| Upload reference | NOT TESTED |
+| View fittings | VERIFIED | Seeded fitting rendered |
+| Submit alteration | NOT TESTED |
+| Review payments | PARTIAL | Seeded payment summary exists; browser payment page incomplete |
+| Confirm receipt/report issue | NOT TESTED |
+| Submit feedback | NOT TESTED |
 
-- `GET /auth/google` has no frontend entry point (no "Sign in with Google" button) — consistent with it being an unfinished stub on the backend side (see backend audit §5).
+## 3. Messaging and comments audit
 
-## 6. Creator workflow — this session's verification result
+Verified:
 
-VERIFIED (manual, this session, listed in §3) for: Settings (all 6 sections), per-order portal-section overrides, Activity event visibility for those changes, Orders list, Messages inbox + conversation send.
-Relies on automated coverage only (§4) for: order creation/garments/designs/production/pricing/publish, fittings/adjustments/payments/fulfillment management.
+- Designer sends a message.
+- Customer receives it after refresh.
+- Customer sends a reply.
+- Designer receives it after refresh.
+- Designer message displayed as Seen after customer opened it.
+- Designer and customer navigation badges update.
+- Designer Messages inbox displays real conversation and unread state.
+- Customer and designer reply controls are present.
+- Contextual order comments appear in both roles after mutation and refresh.
+- Internal designer notes are not shown in customer portal (seeded internal note present in workspace, absent in customer order).
+- Polling is implemented at 5–15 seconds.
+- Failed/offline outgoing-message UI retains text and offers Retry/Discard.
+- Idempotency keys and reply-to payloads are present.
 
-## 7. Customer workflow — this session's verification result
+Limitations:
 
-VERIFIED (manual, this session): portal overview, conversations (receiving a live message), section-hiding when a designer turns a section off, empty-state handling on Designs, responsive rendering at mobile width.
-Relies on automated coverage only: design approval/change-request, fitting/adjustment/payment views, receipt confirmation/issue reporting, feedback submission — all covered by `portal.test.ts`, `order-flow.test.ts`, `messaging.test.ts`.
+- Message edit/delete remain absent by implementation scope and are not launch requirements in the supplied product context.
+- Inbox is limited to the 25 most recent conversations by implementation and UI; verify requirement as optional/current limitation.
+- Realtime is polling only.
+- Browser offline-mode disconnection was not injected.
+- Browser failed-send retry was not forced.
+- Attachment upload display was source/API/test verified, not browser-upload-tested.
 
-**One defect found and fixed this session** (not merely documented — the fix shipped as part of this audit): a customer could read and post comments attached to a design or fitting context via `GET/POST /customer-portal/comments?context_type=design|fitting` even when the order had that whole section turned off, as long as the individual item itself was customer-visible. Fixed in `apps/api/src/messaging/comments.ts`; regression test added in `messaging.test.ts`; both confirmed passing. See `backend-readiness-audit.md` §2 for the full technical detail.
+## 4. API integration matrix
 
-## 8. Responsive and accessibility findings
+The required Claude backend readiness document is absent. The README and route implementations provide the available local contract, but no exact handoff evidence can be marked as the final backend source of truth.
 
-**Responsive** — checked this session at 375 (mobile), 768 (tablet) and 1440 (desktop):
-- Settings: fixed during this session — a layout gap under card headings on phones, the save bar hiding behind the phone's bottom tab bar, and the Notifications action row (Turn all on/off/Restore defaults) eating a quarter of the phone screen. All three confirmed fixed by re-screenshotting after the CSS change.
-- Orders list, Messages inbox, customer portal overview/designs/conversations: render correctly at 375px with no horizontal scroll (confirmed via `document.documentElement.scrollWidth === window.innerWidth`).
-- Not re-checked this session at all three breakpoints: the order detail page's Garments/Designs/Production/Fittings/Payments tabs, and the signup/onboarding flow. These were exercised in earlier work on this branch but not re-driven here.
+| Feature | UI | API | Connected | Browser verified | Status |
+|---|---:|---:|---:|---:|---|
+| Login/logout | Yes | Yes | Yes | Login yes, logout no | PARTIAL |
+| Setup | Yes | Yes | Yes | Partial | PARTIAL |
+| Overview | Yes | Yes | Yes | Seeded route partially | PARTIAL |
+| Create/edit customer | Yes | Yes | Yes | API suite | PARTIAL |
+| Create/edit order | Yes | Yes | Yes | API suite | PARTIAL |
+| Garments/measurements | Yes | Yes | Yes | Seeded data | PARTIAL |
+| Designs/versions/share | Yes | Yes | Yes | API suite | NOT TESTED browser |
+| Production | Yes | Yes | Yes | Seeded data | PARTIAL |
+| Designer messages | Yes | Yes | Yes | Yes | VERIFIED |
+| Customer messages | Yes | Yes | Yes | Yes | VERIFIED |
+| Message polling/read state | Yes | Yes | Yes | Yes | VERIFIED |
+| Contextual comments | Yes | Yes | Yes | Order comment yes | PARTIAL |
+| Internal comments | Yes | Yes | Yes | Seeded and customer visibility verified | VERIFIED |
+| Attachments | Yes | Yes | Yes | API suite | PARTIAL |
+| Fittings | Yes | Yes | Yes | Seeded data | PARTIAL |
+| Adjustments | Yes | Yes | Yes | API suite | NOT TESTED browser |
+| Payments/corrections | Yes | Yes | Yes | Seeded data/API suite | PARTIAL |
+| Fulfillment/issues | Yes | Yes | Yes | API suite | NOT TESTED browser |
+| Customer access/revoke/regenerate | Yes | Yes | Yes | Link generated and opened | VERIFIED |
+| Portal overview/order | Yes | Yes | Yes | Yes | VERIFIED |
+| Design approval/revision | Yes | Yes | Yes | No design data | NOT TESTED |
+| Customer adjustments | Yes | Yes | Yes | API suite | NOT TESTED |
+| Customer payments | Yes | Yes | Yes | API suite | NOT TESTED |
+| Receipt/issue/feedback | Yes | Yes | Yes | API suite | NOT TESTED |
+| Activity | Yes | Yes | Yes | Yes | VERIFIED |
+| Settings | Yes | Yes | Yes | Account and load yes | PARTIAL |
 
-**Accessibility (WCAG 2.2 AA)** — partial, this session:
-- Confirmed via `read_page` accessibility-tree output (not just visual inspection) that Settings form fields, switches, and dialogs expose correct roles, labels, and `aria-describedby`/error associations (e.g. every `Switch` has an accessible name even when visually hidden; validation errors are wired to their field via `id`/`errorId`).
-- Confirmed keyboard reachability of the Deactivate-account dialog's password field and both action buttons via `Tab` key presses (no mouse) during the wrong-password test in §3.
-- **Not done this session**: a full automated WCAG audit (axe or equivalent), color-contrast measurement against the 4.5:1/3:1 thresholds, or a complete keyboard-only pass over every screen. This is a genuine gap — the claim "WCAG 2.2 AA verified" would be an overstatement. What can honestly be said is: no screen inspected this session showed an unlabelled control, a missing landmark, or a keyboard trap.
+No hardcoded or mocked records were found in the audited real browser flows. Seeded data is clearly local development data and is rendered through API responses.
 
-## 9. Missing frontend functionality
+## 5. Interaction audit
 
-- Google sign-in has no UI (matches the backend stub — §5 above).
-- No UI to edit or delete a sent message/comment (matches the stated, accepted product limitation).
-- Dark mode / Appearance is shown disabled with an explanatory note — intentional, not a gap.
+- Messages Send and customer Send disable when no content and preserve outgoing text on failure.
+- Reply controls work in source and appear in live pages.
+- Polling surfaces do not appear to duplicate message IDs.
+- Comment composer offers shared/internal modes and live customer visibility.
+- Activity search, category/date/filter controls and unread controls are implemented and rendered.
+- Settings unsaved-change guard is implemented and confirms navigation/close with a discard modal.
+- Customer preview suppresses mutation controls and displays a persistent read-only banner.
+- No visible button without a label was found in the audited pages.
+- No horizontal overflow was found in the audited viewport matrix.
 
-## 10. Backend dependencies
+Potential confirmed issue:
 
-None outstanding. Every frontend flow this session touched (Settings, per-order portal sections, the customer portal section-gating) has a working, tested backend route. The one dependency the previous (Dec 6) audit was blocked on — a backend audit document — now exists at `docs/audits/backend-readiness-audit.md`.
+- No backend readiness document exists, blocking exact-contract signoff.
+- The old HMR parse error seen during the earlier session was not reproducible after the current build passed.
+- Forced offline/failure states and attachment uploads remain incomplete browser verification.
 
-## 11. Recommended fixes
+## 6. Responsive findings
 
-1. (Done this session) Design/fitting comments section-gating — fixed and tested.
-2. (Done this session) Settings mobile layout defects — fixed and re-verified.
-3. Add a dedicated accessibility pass (axe-core or manual contrast checks) before considering WCAG 2.2 AA a verified claim rather than an informal "nothing obviously wrong" observation.
-4. Add a `customers.test.ts` integration file — customer CRUD currently has only incidental coverage (see backend audit §5).
-5. Re-walk the order-detail tabs (Garments/Designs/Production/Fittings/Payments) in the browser at all three breakpoints in a future session — this audit relied on existing automated coverage for that area rather than re-driving it, per the time available.
+Creator:
+
+- At 360–767px: no horizontal overflow; responsive navigation behavior is implemented.
+- At 768–1023px: no horizontal overflow.
+- At 1024–1439px: no horizontal overflow.
+- At 1440px+: no horizontal overflow.
+
+Customer:
+
+- No horizontal overflow at all audited widths.
+- Desktop customer sidebar becomes mobile bottom navigation at smaller widths according to implementation and live snapshots.
+- Conversation scrolling and portal order layout rendered without overflow.
+
+Touch-target, modal-focus, keyboard-only, contrast and screen-reader testing remain only PARTIAL.
+
+## 7. Accessibility findings
+
+Positive evidence:
+
+- Skip links exist on Creator and Customer shells.
+- Main landmarks and navigation labels exist.
+- Settings and activity use semantic headings and labels.
+- Live order/conversation/comment pages expose accessible names in browser snapshots.
+- Tabs, radio groups, progress bars and current-page links use ARIA state.
+
+Partial:
+
+- WCAG 2.2 AA contrast, focus order, keyboard-only workflows and modal focus containment were not fully automated.
+- Custom text/phone controls need a manual screen-reader pass.
+- Hidden file inputs and floating labels were not enough to prove a complete accessible-name audit.
+
+Status: **PARTIAL**.
+
+## 8. Missing frontend functionality
+
+- Complete browser execution for design, fitting, adjustment, payment, fulfillment and feedback mutations.
+- Forced offline/failure browser test for send retry.
+- Complete browser attachment upload test.
+- Full keyboard and WCAG 2.2 AA audit.
+- Message edit/delete, as explicitly known limitations.
+- Exact backend readiness handoff for final contract comparison.
+
+## 9. Outstanding blockers
+
+1. `docs/audits/backend-readiness-audit.md` does not exist.
+2. No browser-seeded design exists, so approval/revision workflow could not be independently exercised.
+3. No browser-seeded customer mutation data exists for all adjustment/payment/fulfillment/feedback flows.
+4. Forced network failure and accessibility automation are incomplete.
+
+## 10. Optional improvements
+
+- Add a stable audit seed fixture that includes design versions, adjustments, fitting requests and open/completed fulfillment states.
+- Add Playwright or browser integration tests for the 15-minute live round trip.
+- Add explicit message send retry and offline tests.
+- Add automated axe/WCAG checks to the existing test pipeline.

@@ -33,7 +33,7 @@ export function Adjustments() {
         <ul className={s.list}>
           {[...pending, ...rest].map((a) => (
             <li key={a.id} className={s.listItem}>
-              <button type="button" className={`${s.rowLink} ${a.needs_response ? s.pending : ""}`} onClick={() => go("adjustments", a.id)}>
+              <button type="button" className={`${s.rowLink} ${a.needs_response ? s.pending : ""}`} onClick={() => go("production", a.id, "alterations")}>
                 <span className={s.listBody}>
                   <span className={s.listTitle}>{a.title}</span>
                   <span className={s.small}>
@@ -62,7 +62,7 @@ function AdjustmentDetailView({ id }: { id: string }) {
   if (error) {
     return (
       <div className={s.stack}>
-        <Link href={sectionHref(order.id, "adjustments")} className={s.back}>
+        <Link href={sectionHref(order.id, "production", null, "alterations")} className={s.back}>
           ← All adjustments
         </Link>
         <LoadError message={error.status === 404 ? "This request isn’t part of this order." : error.message} retry={error.status === 404 ? undefined : reload} />
@@ -85,7 +85,7 @@ function AdjustmentDetailView({ id }: { id: string }) {
 
   return (
     <div className={s.stack}>
-      <Link href={sectionHref(order.id, "adjustments")} className={s.back}>
+      <Link href={sectionHref(order.id, "production", null, "alterations")} className={s.back}>
         ← All adjustments
       </Link>
       <div className={s.grid}>

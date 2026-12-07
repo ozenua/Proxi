@@ -83,7 +83,7 @@ export function OrderOverviewSection({ onOpenAccess }: { onOpenAccess: () => voi
           <CommentThread orderId={order.id} contextType="order" readOnly={readOnly} subject="the order as a whole" />
         </Card>
 
-        <Card title="Recent activity" id="recent" action={<Link href={sectionHref(order.id, "activity")} className={s.link}>All activity</Link>}>
+        <Card title="Recent activity" id="recent" action={<Link href={`/activity?order=${order.id}`} className={s.link}>All activity</Link>}>
           {recent_activity.length ? <ActivityList events={recent_activity} orderId={order.id} /> : <p className={s.muted}>Nothing has happened on this order yet.</p>}
         </Card>
       </div>
@@ -175,15 +175,15 @@ export function OrderOverviewSection({ onOpenAccess }: { onOpenAccess: () => voi
 
         <Card title="Customer collaboration" id="collab">
           <ul className={s.list}>
-            <CollabRow href={sectionHref(order.id, "conversations")} label="Messages" value={collaboration.unread_messages ? `${collaboration.unread_messages} new` : collaboration.latest_message ? `Last ${timeAgo(collaboration.latest_message.created_at)}` : "None yet"} attention={collaboration.unread_messages > 0} />
-            <CollabRow href={sectionHref(order.id, "designs")} label="Designs" value={collaboration.changes_requested ? `${collaboration.changes_requested} with changes requested` : collaboration.awaiting_approval ? `${collaboration.awaiting_approval} awaiting the customer` : collaboration.designs ? `${collaboration.designs} uploaded` : "None yet"} attention={collaboration.changes_requested > 0} />
-            <CollabRow href={sectionHref(order.id, "adjustments")} label="Adjustments" value={collaboration.adjustments_pending ? `${collaboration.adjustments_pending} need a response` : "Nothing pending"} attention={collaboration.adjustments_pending > 0} />
+            <CollabRow href={sectionHref(order.id, "messages")} label="Messages" value={collaboration.unread_messages ? `${collaboration.unread_messages} new` : collaboration.latest_message ? `Last ${timeAgo(collaboration.latest_message.created_at)}` : "None yet"} attention={collaboration.unread_messages > 0} />
+            <CollabRow href={sectionHref(order.id, "garments", null, "design")} label="Designs" value={collaboration.changes_requested ? `${collaboration.changes_requested} with changes requested` : collaboration.awaiting_approval ? `${collaboration.awaiting_approval} awaiting the customer` : collaboration.designs ? `${collaboration.designs} uploaded` : "None yet"} attention={collaboration.changes_requested > 0} />
+            <CollabRow href={sectionHref(order.id, "production", null, "alterations")} label="Adjustments" value={collaboration.adjustments_pending ? `${collaboration.adjustments_pending} need a response` : "Nothing pending"} attention={collaboration.adjustments_pending > 0} />
             <CollabRow
-              href={sectionHref(order.id, "fittings")}
+              href={sectionHref(order.id, "production", null, "fittings")}
               label="Next fitting"
               value={collaboration.upcoming_fittings[0] ? dateTime(collaboration.upcoming_fittings[0].starts_at) : "None scheduled"}
             />
-            <CollabRow href={sectionHref(order.id, "fulfillment")} label="Collection & delivery" value={collaboration.open_issues ? `${collaboration.open_issues} problem reported` : "No issues"} attention={collaboration.open_issues > 0} />
+            <CollabRow href={sectionHref(order.id, "production", null, "fulfillment")} label="Collection & delivery" value={collaboration.open_issues ? `${collaboration.open_issues} problem reported` : "No issues"} attention={collaboration.open_issues > 0} />
           </ul>
           {!collaboration.latest_message && order.access === "not_invited" && <p className={s.small}>The customer can message you once you invite them to the order.</p>}
         </Card>

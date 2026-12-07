@@ -270,21 +270,41 @@ export type DuplicateMatch = CustomerRow & { matched_on: "email" | "phone"; arch
 export const SECTIONS = [
   { id: "overview", label: "Overview" },
   { id: "garments", label: "Garments" },
-  { id: "designs", label: "Designs" },
   { id: "production", label: "Production" },
-  { id: "conversations", label: "Conversations" },
-  { id: "adjustments", label: "Adjustments" },
-  { id: "fittings", label: "Fittings" },
+  { id: "messages", label: "Messages" },
   { id: "payments", label: "Payments" },
-  { id: "fulfillment", label: "Collection & Delivery" },
-  { id: "activity", label: "Activity" },
 ] as const;
-export type Section = (typeof SECTIONS)[number]["id"];
+export type Section =
+  | (typeof SECTIONS)[number]["id"]
+  | "designs"
+  | "conversations"
+  | "adjustments"
+  | "fittings"
+  | "fulfillment"
+  | "activity";
 
-export function sectionHref(orderId: string, section: string, item?: string | null) {
+export function canonicalSection(section: string | null): Section {
+  if (section === "conversations" || section === "messages") return "messages";
+  if (section === "designs" || section === "garments") return "garments";
+  if (section === "adjustments" || section === "fittings" || section === "fulfillment" || section === "production") return "production";
+  if (section === "payments") return "payments";
+  return "overview";
+}
+
+export function sectionHref(orderId: string, section: string, item?: string | null, sub?: string | null) {
   if (section === "access") return `/orders/${orderId}?access=1`;
+  if (section === "activity") return `/activity?order=${encodeURIComponent(orderId)}`;
+
+  const canonical = canonicalSection(section);
+  let resolvedSub = sub ?? null;
+  if (!resolvedSub && section === "designs") resolvedSub = "design";
+  if (!resolvedSub && section === "adjustments") resolvedSub = "alterations";
+  if (!resolvedSub && section === "fittings") resolvedSub = "fittings";
+  if (!resolvedSub && section === "fulfillment") resolvedSub = "fulfillment";
+
   const p = new URLSearchParams();
-  if (section !== "overview") p.set("section", section);
+  if (canonical !== "overview") p.set("section", canonical);
+  if (resolvedSub) p.set("sub", resolvedSub);
   if (item) p.set("item", item);
   const q = p.toString();
   return q ? `/orders/${orderId}?${q}` : `/orders/${orderId}`;

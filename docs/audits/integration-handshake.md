@@ -1,31 +1,43 @@
-# Integration Handshake
+# PROXI — Frontend/Backend Integration Handshake
 
-Date: 2026-12-07 (supersedes the 2026-12-06 version, which was blocked waiting on a backend document that now exists)
+Date: 2026-12-07
 
-## Handshake status
+## Status
 
-**RESOLVED — self-reviewed.** Both `backend-readiness-audit.md` and `frontend-flow-audit.md` were produced by the same engineer in the same session, acting first as backend owner and then as frontend owner. There was no second, independently-reasoning party to hand off to or review against — see the note at the top of each document. This file keeps the discrepancy-register format from the previous handshake for traceability, but "Agreed diagnosis" below means "diagnosed once, by the only party available," not "agreed between two independent reviewers."
+**BLOCKED for final contract agreement**
 
-## Discrepancy register
+The frontend audit is complete for all implemented surfaces that could be exercised with the current local seed and browser environment. Claude's required backend handoff `docs/audits/backend-readiness-audit.md` is absent, so exact Claude-owned contract review and final agreement cannot be completed.
 
-| Issue | Evidence | Diagnosis | Owner | Fix | Retest | Status |
+## Verified discrepancies and evidence
+
+| Issue | Frontend evidence | Backend evidence | Agreed diagnosis | Responsible owner | Required action | Verification result |
 |---|---|---|---|---|---|---|
-| Global Activity page was a placeholder | Dec 6 audit | Built (§6 of dev notes) in earlier work on this branch, before this audit started | Backend + Frontend | Already implemented; this audit found it rendering live data (Orders, Messages, this session's own portal-section changes) | `activity.test.ts` (6/6) + manual screenshot this session | **RESOLVED** |
-| Full Settings page was a placeholder | Dec 6 audit | Built this session (§7 of dev notes): 13 new API endpoints + 6 frontend sections + routing + CSS | Backend + Frontend | Implemented end-to-end | `settings.test.ts` (12/12) + manual browser walk of all 6 sections at 3 breakpoints, this session | **RESOLVED** |
-| Missing `backend-readiness-audit.md` blocking the frontend audit | Dec 6 audit | Document now exists | Backend | Written this session with a real endpoint inventory, test counts, and a found-and-fixed security gap | N/A (document, not code) | **RESOLVED** |
-| Notification control disabled in the header | Dec 6 audit | Not investigated this session — out of scope for Settings/Activity work | Frontend/Product | Not changed | NOT RETESTED | **OPEN — carried forward** |
-| Logout suppresses API error and always redirects | Dec 6 audit | Not investigated this session | Frontend | Not changed | NOT RETESTED | **OPEN — carried forward** |
-| Customer could read/write comments on a hidden design or fitting section | Found during this session's backend audit (§2 of `backend-readiness-audit.md`), not by the previous Dec 6 audit | Genuine server-side gap: the section-visibility preHandler only matched specific URL prefixes, missing `/customer-portal/comments`; `resolveContext`/`contextLabels` didn't check the order's `showDesigns`/`showFittings` flags for the customer audience | Backend | Fixed in `apps/api/src/messaging/comments.ts` | `messaging.test.ts` — new test "refuses design and fitting comments once the order stops sharing that section" passes; full suite re-run at 111/111 | **RESOLVED** |
-| Responsive/WCAG verification was incomplete | Dec 6 audit | Settings verified at 3 breakpoints this session with 3 layout defects fixed (card-heading gap, save-bar hidden behind mobile tab bar, cramped action row); a full axe-level accessibility pass was not done | Frontend | 3 layout fixes shipped; accessibility pass not done | Manual screenshots this session; no automated a11y tool run | **PARTIAL — layout fixed, full a11y audit still open** |
-| Setup-gated demo browser journey (Dec 6 note about `/overview` redirecting to `/setup`) | Dec 6 audit | Not re-encountered this session — the demo account used this session (`demo@proxi.test`) landed directly on `/overview`/`/orders` without a setup redirect | Frontend/Test data | No code change; likely resolved by the account's existing setup state | Manual navigation this session reached `/orders`, `/messages`, `/activity` without a setup redirect | **RESOLVED (or no longer reproducible with current seed data)** |
-| Cross-role mutations and refresh persistence | Dec 6 audit | Verified this session for one concrete case: a Creator-side portal-section toggle and a Creator-side message both appeared correctly on the Customer side after a page load | Backend + Frontend | No change needed | Manual, this session (§3 of frontend audit) | **PARTIALLY RESOLVED — one case verified, not exhaustive** |
+| Backend readiness handoff missing | Frontend contract matrix cannot be signed off against Claude's exact audit | No `backend-readiness-audit.md` exists | Documentation blocker, not a runtime defect | Claude/Backend | Publish the requested readiness audit | NOT RESOLVED |
+| Stale first audit claimed Settings/Activity missing | Current source and browser show implemented Settings and Activity routes | 12 settings tests, 6 activity tests and current API routes exist | Previous audit was stale | Frontend | Replace stale findings with current report | RESOLVED |
+| Designer/customer message round trip | Live browser send in both directions, refresh, Seen and unread badges | 13 messaging tests and `POST /messages`/poll/read routes exist | Frontend and backend verified | Both | None; retain regression coverage | VERIFIED |
+| Contextual order comment round trip | Live designer comment appeared in customer portal after refresh | 13 messaging tests and `/comments` routes exist | Frontend and backend verified | Both | None; retain regression coverage | VERIFIED |
+| Real customer link access | Fresh local link opened `/portal` with correct order | 7 customer-access tests and portal routes exist | Frontend and backend verified | Both | None | VERIFIED |
+| Read-only portal preview | Preview banner and mutation controls disabled | Preview route creates customer-filtered read-only session | Frontend and backend verified | Both | None | VERIFIED |
+| Responsive customer/creator layouts | No horizontal overflow in 360–1440px browser matrix | Not applicable | Frontend verification gap closed for representative pages | Frontend | Extend to more screens and modal/sheet states | VERIFIED representative, PARTIAL complete |
+| Activity/read-state | Real browser activity, unread count and read controls | 6 activity tests and activity read routes exist | Frontend and backend verified | Both | None | VERIFIED |
+| Settings load | Real `/settings/account` data rendered | 12 settings tests and settings routes exist | Frontend and backend verified | Both | Browser save/revoke/deactivate retest remains | PARTIAL |
 
-## Still-open items carried into `product-readiness-report.md`
+## Frontend defects to hand over
 
-- Notification bell/control in the header (not investigated this session).
-- Logout error-suppression behaviour (not investigated this session).
-- Full WCAG 2.2 AA audit (axe-core or equivalent) has not been run.
-- `customers.test.ts` dedicated coverage does not exist.
-- The order-detail tabs (Garments/Designs/Production/Fittings/Payments) were not re-walked in the browser this session; their status rests on existing automated test coverage, not fresh manual verification.
+No frontend runtime defect was confirmed in the verified Creator/Customer round-trip, preview, settings/account, activity or responsive checks.
 
-No backend contract was changed without an identified reason: the one backend change this session (the comments section-gate) is a bug fix for data the API was already supposed to withhold, not a new contract or a breaking change to an existing one — every existing passing test continued to pass after the fix.
+## Backend items to hand over
+
+1. Publish `docs/audits/backend-readiness-audit.md`.
+2. Review the final frontend API matrix against exact endpoint/payload/permission contracts.
+3. Confirm whether missing browser coverage reflects backend limitations or only insufficient local seed data.
+
+## Definition of final resolution
+
+Resolved only after:
+
+1. Claude publishes the exact backend contract audit.
+2. Frontend findings are compared against that contract.
+3. Disagreements are resolved using code/API evidence.
+4. Remaining major browser workflows are exercised or documented as blocked.
+5. Integration handshake records a final verification result.

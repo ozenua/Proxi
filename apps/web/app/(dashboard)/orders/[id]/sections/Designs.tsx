@@ -48,7 +48,7 @@ export function Designs() {
         {designs.length ? (
           <div className={s.cards}>
             {designs.map((d) => (
-              <button key={d.id} type="button" className={s.tile} onClick={() => go("designs", d.id)}>
+              <button key={d.id} type="button" className={s.tile} onClick={() => go("garments", d.id, "design")}>
                 <span className={s.thumb}>
                   {d.kind === "image" ? (
                     // eslint-disable-next-line @next/next/no-img-element
@@ -86,7 +86,7 @@ export function Designs() {
         onDone={(d) => {
           setUploading(false);
           void refresh();
-          go("designs", d.id);
+          go("garments", d.id, "design");
         }}
       />
     </div>
@@ -196,7 +196,7 @@ function DesignDetailView({ id, garments }: { id: string; garments: GarmentRow[]
   if (error) {
     return (
       <div className={s.stack}>
-        <Link href={sectionHref(order.id, "designs")} className={s.back}>
+        <Link href={sectionHref(order.id, "garments", null, "design")} className={s.back}>
           ← All designs
         </Link>
         <LoadError message={error.status === 404 ? "This design isn’t part of this order." : error.message} retry={error.status === 404 ? undefined : reload} />
@@ -249,7 +249,7 @@ function DesignDetailView({ id, garments }: { id: string; garments: GarmentRow[]
 
   return (
     <div className={s.stack}>
-      <Link href={sectionHref(order.id, "designs")} className={s.back}>
+      <Link href={sectionHref(order.id, "garments", null, "design")} className={s.back}>
         ← All designs
       </Link>
       {action.error && !confirm && <Alert title="That didn’t go through">{action.error}</Alert>}

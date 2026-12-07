@@ -9,28 +9,22 @@ import { Modal } from "@/components/ui/Modal";
 import { api } from "@/lib/api";
 import { formatDate, resumeHref } from "@/lib/order-flow";
 import { ORDER_STATUS_UI, orderTitle } from "@/lib/orders";
-import { ACCESS_STATE, SECTIONS, sectionHref, type OrderHeader, type Section } from "@/lib/workspace";
+import { ACCESS_STATE, SECTIONS, canonicalSection, sectionHref, type OrderHeader, type Section } from "@/lib/workspace";
 import { LoadError, Skeleton, useAction, useLoad } from "../../ws";
 import s from "../../workspace.module.css";
 import { AccessDrawer } from "./AccessDrawer";
 import { EditOrderDrawer } from "./EditOrderDrawer";
-import { Activity } from "./sections/Activity";
-import { Adjustments } from "./sections/Adjustments";
-import { Conversation } from "./sections/Conversation";
-import { Designs } from "./sections/Designs";
-import { Fittings } from "./sections/Fittings";
-import { Fulfillment } from "./sections/Fulfillment";
-import { Garments } from "./sections/Garments";
 import { OrderOverviewSection } from "./sections/Overview";
 import { Payments } from "./sections/Payments";
-import { Production } from "./sections/Production";
+import { ConsolidatedGarments, ConsolidatedMessages, ConsolidatedProduction } from "./sections/Consolidated";
 
 type Ctx = {
   order: OrderHeader;
   /** Re-read the header (status, badges, totals) after a change. */
   refresh: () => Promise<void>;
   /** Navigate within the order, keeping it in the URL (deep-linkable). */
-  go: (section: string, item?: string | null) => void;
+  go: (section: string, item?: string | null, sub?: string | null) => void;
+  sub: string | null;
   item: string | null;
   readOnly: boolean;
 };
@@ -41,7 +35,11 @@ export function useOrder() {
   return ctx;
 }
 
-const BADGE_KEYS: Partial<Record<Section, keyof OrderHeader["badges"]>> = { conversations: "conversations", designs: "designs", adjustments: "adjustments", fulfillment: "fulfillment" };
+const BADGE_KEYS: Partial<Record<Section, keyof OrderHeader["badges"]>> = {
+  messages: "conversations",
+  garments: "designs",
+  production: "adjustments",
+};
 
 /**
  * Designer order workspace (Orders & Customers PRD, Part A / WS-ORD-01…13).
@@ -52,7 +50,9 @@ export function OrderWorkspace() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const params = useSearchParams();
-  const section = (SECTIONS.find((x) => x.id === params.get("section"))?.id ?? "overview") as Section;
+  const rawSection = params.get("section");
+  const section = canonicalSection(rawSection);
+  const sub = params.get("sub");
   const item = params.get("item");
   const { data, setData, error, reload } = useLoad<{ order: OrderHeader }>(`/orders/${id}`);
   const [editing, setEditing] = useState(false);
@@ -68,6 +68,17 @@ export function OrderWorkspace() {
     if (order?.status === "draft") router.replace(resumeHref({ id: order.id, steps_done: 1 }));
   }, [order, router]);
 
+  useEffect(() => {
+    if (!order || !rawSection) return;
+    if (rawSection === "activity") {
+      router.replace(`/activity?order=${encodeURIComponent(order.id)}`);
+      return;
+    }
+    if (!SECTIONS.some((x) => x.id === rawSection) || (rawSection === "designs" && sub !== "design")) {
+      router.replace(sectionHref(order.id, rawSection, item));
+    }
+  }, [order, rawSection, sub, item, router]);
+
   const refresh = useCallback(async () => {
     try {
       setData(await api<{ order: OrderHeader }>(`/orders/${id}`));
@@ -76,7 +87,7 @@ export function OrderWorkspace() {
     }
   }, [id, setData]);
 
-  const go = useCallback((next: string, nextItem?: string | null) => router.push(sectionHref(id, next, nextItem)), [id, router]);
+  const go = useCallback((next: string, nextItem?: string | null, nextSub?: string | null) => router.push(sectionHref(id, next, nextItem, nextSub)), [id, router]);
 
   // Re-applied on section changes, which otherwise reset the title from metadata.
   useEffect(() => {
@@ -134,7 +145,7 @@ export function OrderWorkspace() {
       : { label: "Archive order", onSelect: () => setConfirm("archive"), danger: true },
   ];
 
-  const ctx: Ctx = { order, refresh, go, item, readOnly };
+  const ctx: Ctx = { order, refresh, go, item, sub, readOnly };
 
   return (
     <OrderContext.Provider value={ctx}>
@@ -231,15 +242,10 @@ export function OrderWorkspace() {
 
       <div key={section}>
         {section === "overview" && <OrderOverviewSection onOpenAccess={() => setAccessOpen(true)} />}
-        {section === "garments" && <Garments />}
-        {section === "designs" && <Designs />}
-        {section === "production" && <Production />}
-        {section === "conversations" && <Conversation />}
-        {section === "adjustments" && <Adjustments />}
-        {section === "fittings" && <Fittings />}
+        {section === "garments" && <ConsolidatedGarments />}
+        {section === "production" && <ConsolidatedProduction />}
+        {section === "messages" && <ConsolidatedMessages />}
         {section === "payments" && <Payments />}
-        {section === "fulfillment" && <Fulfillment />}
-        {section === "activity" && <Activity />}
       </div>
 
       <EditOrderDrawer open={editing} onClose={() => setEditing(false)} onSaved={(o) => setData({ order: o })} />
