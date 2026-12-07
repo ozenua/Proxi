@@ -45,7 +45,7 @@ export function customerAccessRoutes({ db, mailer, env }: Deps) {
         );
         const access = await db.customerAccessToken.findUnique({
           where: { tokenHash: hashToken(token) },
-          include: { order: true },
+          include: { order: { include: { business: { select: { deactivatedAt: true } } } } },
         });
 
         if (!access) {
@@ -64,6 +64,10 @@ export function customerAccessRoutes({ db, mailer, env }: Deps) {
         if (BLOCKED_ORDER_STATUSES.has(access.order.status)) {
           await audit(db, { ...auditBase, eventType: "customer_access.validate.order_unavailable" });
           throw new AppError("ORDER_UNAVAILABLE", "This order is no longer available online.");
+        }
+        if (access.order.business.deactivatedAt) {
+          await audit(db, { ...auditBase, eventType: "customer_access.validate.workspace_paused" });
+          throw new AppError("ORDER_UNAVAILABLE", WORKSPACE_PAUSED);
         }
 
         const sessionToken = randomToken();
@@ -111,6 +115,27 @@ export function customerAccessRoutes({ db, mailer, env }: Deps) {
     // ── Designer-facing link management ─────────────────────────────────────
 
     const orderParams = z.object({ orderId: z.string().min(1).max(64) });
+
+    /** What the customer can open on this order's portal. New orders start from Settings → Customer portal. */
+    app.get("/orders/:orderId/portal-sections", { preHandler: requireUser(db) }, async (request) => {
+      const { orderId } = parse(orderParams, request.params);
+      return ok(request, { sections: portalSections(await findOwnedOrder(request, orderId)) });
+    });
+
+    app.put("/orders/:orderId/portal-sections", { preHandler: requireUser(db) }, async (request) => {
+      const { orderId } = parse(orderParams, request.params);
+      const body = parse(
+        z.object({ production: z.boolean(), designs: z.boolean(), fittings: z.boolean(), payments: z.boolean(), collection: z.boolean(), measurements: z.boolean() }),
+        request.body,
+      );
+      const order = await findOwnedOrder(request, orderId);
+      const updated = await db.order.update({
+        where: { id: order.id },
+        data: { showProduction: body.production, showDesigns: body.designs, showFittings: body.fittings, showPayments: body.payments, showCollection: body.collection, measurementsVisible: body.measurements },
+      });
+      await audit(db, { eventType: "order.portal_sections_updated", actorType: "user", actorId: request.user!.userId, businessId: order.businessId, orderId: order.id, entityType: "Order", entityId: order.id, metadata: { summary: "changed what the customer can see" } });
+      return ok(request, { sections: portalSections(updated) });
+    });
 
     /** Issue (or regenerate) the order's customer link. Previous links stop working. */
     app.post("/orders/:orderId/access-link", { preHandler: requireUser(db) }, async (request) => {
@@ -198,6 +223,12 @@ export async function revokeOrderAccess(db: Prisma.TransactionClient, orderId: s
  * Guards every customer-portal endpoint. Re-checks the originating link and
  * order on each request so revocation and archival take effect immediately.
  */
+function portalSections(o: { showProduction: boolean; showDesigns: boolean; showFittings: boolean; showPayments: boolean; showCollection: boolean; measurementsVisible: boolean }) {
+  return { production: o.showProduction, designs: o.showDesigns, fittings: o.showFittings, payments: o.showPayments, collection: o.showCollection, measurements: o.measurementsVisible };
+}
+
+const WORKSPACE_PAUSED = "This studio has paused its order portal for now.";
+
 export function requirePortal(db: Db) {
   return async (request: FastifyRequest) => {
     const token = request.cookies[COOKIES.PORTAL];
@@ -205,7 +236,7 @@ export function requirePortal(db: Db) {
 
     const session = await db.customerPortalSession.findUnique({
       where: { tokenHash: hashToken(token) },
-      include: { accessToken: true, order: { select: { status: true } } },
+      include: { accessToken: true, order: { select: { status: true, business: { select: { deactivatedAt: true } } } } },
     });
     if (!session || session.revokedAt || session.expiresAt <= new Date()) {
       throw new AppError("SESSION_EXPIRED", "Your session has ended. Open your order link again.");
@@ -221,6 +252,7 @@ export function requirePortal(db: Db) {
         throw new AppError("ORDER_UNAVAILABLE", "This order is no longer available online.");
       }
     }
+    if (session.order.business.deactivatedAt) throw new AppError("ORDER_UNAVAILABLE", WORKSPACE_PAUSED);
     // A preview can only read: every customer action is refused on the server.
     if (session.preview && request.method !== "GET" && !request.url.endsWith("/session/end")) {
       throw new AppError("PERMISSION_DENIED", "This is a preview. Customer actions are turned off.");

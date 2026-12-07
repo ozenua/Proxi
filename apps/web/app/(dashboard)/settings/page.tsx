@@ -1,13 +1,12 @@
-import type { Metadata } from "next";
-import { ButtonLink } from "@/components/ui/Button";
-import { ComingSoon } from "../ComingSoon";
+"use client";
+import { useRouter } from "next/navigation";
+import { useEffect } from "react";
 
-export const metadata: Metadata = { title: "Settings" };
-
+/** Phones show the section list (rendered by SettingsShell); wider screens open My account. */
 export default function Page() {
-  return (
-    <ComingSoon title="Settings" action={<ButtonLink href="/setup/business" variant="secondary">Edit workspace setup</ButtonLink>}>
-      Full workspace settings are coming. For now you can update your business profile, brand and preferences through workspace setup.
-    </ComingSoon>
-  );
+  const router = useRouter();
+  useEffect(() => {
+    if (window.matchMedia("(min-width: 768px)").matches) router.replace("/settings/account");
+  }, [router]);
+  return null;
 }

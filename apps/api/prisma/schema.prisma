@@ -45,6 +45,42 @@ model Business {
   timeZone   String @default("Africa/Lagos")
   dateFormat String @default("DD/MM/YYYY")
 
+  // ── Settings (dev notes §7) ──
+  // Business profile: extra contact details and what customers can see.
+  // Phone and website were already shown in the portal, so they start visible;
+  // the newer details start as Business only.
+  location      String?
+  address       String?
+  instagram     String?
+  contactEmail  String?
+  showEmail     Boolean @default(false)
+  showPhone     Boolean @default(true)
+  showAddress   Boolean @default(false)
+  showWebsite   Boolean @default(true)
+  showInstagram Boolean @default(false)
+
+  // Workspace preferences. Currency only changes display, never stored amounts.
+  /// 12h | 24h
+  timeFormat      String @default("12h")
+  /// cm | in: default unit for new measurements
+  measurementUnit String @default("cm")
+  /// Prefix for new order references, e.g. ORD → ORD-0001
+  referencePrefix String @default("ORD")
+  /// overview | orders | activity
+  landingPage     String @default("overview")
+
+  // Customer portal defaults, copied onto each new order when it's created.
+  portalWelcome          String?
+  portalShowProduction   Boolean @default(true)
+  portalShowDesigns      Boolean @default(true)
+  portalShowFittings     Boolean @default(true)
+  portalShowPayments     Boolean @default(true)
+  portalShowCollection   Boolean @default(true)
+  portalShowMeasurements Boolean @default(false)
+
+  /// Deactivated workspaces are paused: customer links stop working. Signing in reactivates.
+  deactivatedAt DateTime?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -62,6 +98,21 @@ model User {
   emailVerifiedAt  DateTime
   failedLoginCount Int       @default(0)
   lockedUntil      DateTime?
+  /// Activity: everything created up to this moment counts as read ("Mark all as read").
+  activityReadAllAt DateTime?
+
+  // ── Settings (dev notes §7) ──
+  phone             String?
+  avatar            Bytes?
+  avatarMime        String?
+  avatarUpdatedAt   DateTime?
+  passwordChangedAt DateTime?
+  /// Email change waits here until the new address is confirmed from its inbox.
+  pendingEmail          String?
+  pendingEmailTokenHash String?   @unique
+  pendingEmailExpiresAt DateTime?
+  /// { [event key]: { in_app, email } }; missing keys use the defaults.
+  notificationPrefs Json?
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 
@@ -70,6 +121,7 @@ model User {
 
   sessions       UserSession[]
   passwordResets PasswordResetToken[]
+  activityReads  ActivityRead[]
 
   @@index([businessId])
 }
@@ -174,6 +226,13 @@ model Order {
   measurementProfile   MeasurementProfile? @relation(fields: [measurementProfileId], references: [id])
   /// Business-only unless the designer shares them for this order.
   measurementsVisible  Boolean             @default(false)
+  /// Portal sections the customer can open. Copied from the workspace defaults
+  /// when the order is created; changed per order from Customer access.
+  showProduction Boolean @default(true)
+  showDesigns    Boolean @default(true)
+  showFittings   Boolean @default(true)
+  showPayments   Boolean @default(true)
+  showCollection Boolean @default(true)
 
   // ── Fabric (ORD-04, optional) ──
   /// customer | designer | stock | other
@@ -237,6 +296,7 @@ model Order {
   payments        Payment[]
   designResponses DesignResponse[]
   messages        Message[]
+  comments        Comment[]
   attachments     Attachment[]
   adjustments     Adjustment[]
   fittings        Fitting[]
@@ -454,8 +514,23 @@ model ActivityEvent {
   customerVisible Boolean  @default(false)
   createdAt       DateTime @default(now())
 
+  reads ActivityRead[]
+
   @@index([orderId, createdAt])
   @@index([businessId, createdAt])
+}
+
+/// One designer has opened one Activity item. Read state is per person and
+/// never changes the event itself.
+model ActivityRead {
+  userId  String
+  user    User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  eventId String
+  event   ActivityEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  readAt  DateTime      @default(now())
+
+  @@id([userId, eventId])
+  @@index([eventId])
 }
 
 // ─── Customer portal (FE-03 … FE-11, BE-02 … BE-12) ─────────────────────────
@@ -494,9 +569,49 @@ model Message {
   orderId     String
   order       Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
   attachments Attachment[]
+  /// The message this one replies to (same order). Kept if the original goes.
+  replyToId   String?
+  replyTo     Message?     @relation("MessageReplies", fields: [replyToId], references: [id], onDelete: SetNull)
+  replies     Message[]    @relation("MessageReplies")
 
   @@unique([orderId, clientKey])
   @@index([orderId, createdAt])
+}
+
+/// A comment attached to one thing on an order, so feedback keeps its context
+/// instead of landing in the general conversation. One level of replies.
+/// Read state for the conversation lives on Order (customer/designerRead*At).
+model Comment {
+  id            String   @id @default(cuid())
+  /// order | garment | design | fitting
+  contextType   String
+  /// The garment, design (OrderFile) or fitting id; the order id for order-level comments.
+  contextId     String
+  /// The exact design version discussed (design comments only).
+  designVersion Int?
+  /// designer | customer — always taken from the session, never the request.
+  authorType    String
+  /// User id (designer) or Customer id (customer).
+  authorId      String?
+  authorName    String
+  body          String
+  /// customer (both parties see it) | internal (designer-only note)
+  visibility    String   @default("customer")
+  /// Idempotency key from the sender, so a retried post never duplicates.
+  clientKey     String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  orderId     String
+  order       Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  parentId    String?
+  parent      Comment?     @relation("CommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies     Comment[]    @relation("CommentReplies")
+  attachments Attachment[]
+
+  @@unique([orderId, clientKey])
+  @@index([orderId, contextType, contextId, createdAt])
+  @@index([parentId])
 }
 
 /// A file uploaded in the portal and attached to a message or request.
@@ -523,6 +638,8 @@ model Attachment {
   issue            FulfillmentIssue? @relation(fields: [issueId], references: [id], onDelete: SetNull)
   feedbackId       String?
   feedback         Feedback?         @relation(fields: [feedbackId], references: [id], onDelete: SetNull)
+  commentId        String?
+  comment          Comment?          @relation(fields: [commentId], references: [id], onDelete: SetNull)
 
   @@index([orderId])
 }

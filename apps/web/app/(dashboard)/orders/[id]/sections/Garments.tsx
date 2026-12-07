@@ -19,6 +19,7 @@ import { ADJUSTMENT_STATUS, DESIGN_STATUS, dateTime, sectionHref, type Adjustmen
 import { Card, Empty, FieldError, LoadError, PrivateTag, Skeleton, useAction, useLoad } from "../../../ws";
 import s from "../../../workspace.module.css";
 import { useOrder } from "../OrderWorkspace";
+import { CommentThread } from "../../../CommentThread";
 
 type GarmentDetail = { garment: GarmentRow & { designs: DesignSummary[]; fittings: Fitting[]; adjustments: Array<{ id: string; title: string; status: AdjustmentStatus; created_at: string }> }; measurements: Measurements };
 
@@ -204,6 +205,10 @@ function GarmentDetailView({ id }: { id: string }) {
             ) : (
               <p className={s.muted}>No designs linked to this garment yet.</p>
             )}
+          </Card>
+
+          <Card title="Comments" id="garment-comments">
+            <CommentThread orderId={order.id} contextType="garment" contextId={g.id} readOnly={readOnly} subject="this garment" />
           </Card>
 
           <Card title="Fittings & adjustments" id="garment-related">

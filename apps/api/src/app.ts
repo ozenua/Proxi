@@ -3,6 +3,8 @@ import rateLimit from "@fastify/rate-limit";
 import Fastify, { type FastifyError } from "fastify";
 import { Prisma } from "@prisma/client";
 import type { Env } from "./env.js";
+import { settingsRoutes } from "./settings/routes.js";
+import { activityRoutes } from "./activity/routes.js";
 import { authRoutes } from "./auth/routes.js";
 import { customerAccessRoutes } from "./customer-access/routes.js";
 import { orderFlowRoutes } from "./orders/flow.js";
@@ -138,6 +140,8 @@ export async function buildApp(deps: Deps) {
   await app.register(portalRoutes({ ...deps, storage }), { prefix: "/api/v1" });
   await app.register(orderWorkspaceRoutes({ ...deps, storage }), { prefix: "/api/v1" });
   await app.register(customerRoutes(deps), { prefix: "/api/v1" });
+  await app.register(activityRoutes(deps), { prefix: "/api/v1" });
+  await app.register(settingsRoutes(deps), { prefix: "/api/v1" });
 
   return app;
 }

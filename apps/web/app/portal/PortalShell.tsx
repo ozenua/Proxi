@@ -1,23 +1,32 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ButtonLink } from "@/components/ui/Button";
-import { PORTAL_NAV } from "@/lib/portal";
+import { Icon, type IconName } from "@/components/ui/Icon";
+import { NAV_SECTION, PORTAL_NAV } from "@/lib/portal";
 import { initials } from "@/lib/setup";
+import { useDismiss } from "@/lib/useDismiss";
 import { usePortal } from "./PortalProvider";
 import s from "./portal.module.css";
 
 const MOBILE_PRIMARY = ["/portal", "/portal/designs", "/portal/production", "/portal/conversations"];
 const MOBILE_LABEL: Record<string, string> = { "/portal": "Home", "/portal/conversations": "Messages" };
+const MOBILE_ICON: Record<string, IconName> = { "/portal": "home-2", "/portal/designs": "brush", "/portal/production": "scissor", "/portal/conversations": "message-text" };
 
 /** Customer portal frame (FE-02): sidebar on desktop, Home/Designs/Production/Messages/More on mobile. */
 export function PortalShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { overview, preview } = usePortal();
-  const { business, order, badges } = overview;
+  const { business, order, badges, sections } = overview;
+  const shown = (href: string) => !NAV_SECTION[href] || sections[NAV_SECTION[href]!];
+  const nav = PORTAL_NAV.filter((n) => shown(n.href));
+  const primary = MOBILE_PRIMARY.filter(shown);
   const [more, setMore] = useState(false);
   useEffect(() => setMore(false), [pathname]);
+  const tabs = useRef<HTMLDivElement>(null);
+  const closeMore = useCallback(() => setMore(false), []);
+  useDismiss(more, closeMore, tabs);
 
   const active = (href: string) => (href === "/portal" ? pathname === "/portal" : pathname === href || pathname.startsWith(`${href}/`));
   const badge = (key: string | null) => (key ? badges[key as keyof typeof badges] : 0);
@@ -50,7 +59,7 @@ export function PortalShell({ children }: { children: ReactNode }) {
         </div>
         <nav aria-label="Your order">
           <ul className={s.nav}>
-            {PORTAL_NAV.map((item) => {
+            {nav.map((item) => {
               const n = badge(item.badge);
               return (
                 <li key={item.href}>
@@ -87,34 +96,38 @@ export function PortalShell({ children }: { children: ReactNode }) {
         {children}
       </main>
 
-      {/* Mobile navigation */}
-      <nav className={s.tabbar} aria-label="Your order">
-        {MOBILE_PRIMARY.map((href) => {
-          const item = PORTAL_NAV.find((n) => n.href === href)!;
-          const n = badge(item.badge);
-          return (
-            <Link key={href} href={href} className={`${s.tab} ${active(href) ? s.tabActive : ""}`} aria-current={active(href) ? "page" : undefined}>
-              <span className={s.tabDot} aria-hidden="true" />
-              {MOBILE_LABEL[href] ?? item.label}
-              {n > 0 && <span className={s.tabCount}>{n}</span>}
-            </Link>
-          );
-        })}
-        <button type="button" className={`${s.tab} ${more ? s.tabActive : ""}`} aria-expanded={more} aria-controls="portal-more" onClick={() => setMore((v) => !v)}>
-          <span className={s.tabDot} aria-hidden="true" />
-          More
-          {badges.adjustments > 0 && <span className={s.tabCount}>{badges.adjustments}</span>}
-        </button>
-      </nav>
-      {more && (
-        <div id="portal-more" className={s.moreSheet}>
-          {PORTAL_NAV.filter((n) => !MOBILE_PRIMARY.includes(n.href)).map((item) => (
-            <Link key={item.href} href={item.href} className={`${s.moreItem} ${active(item.href) ? s.navActive : ""}`}>
-              {item.label}
-            </Link>
-          ))}
-        </div>
-      )}
+      {/* Mobile navigation; Escape or a tap outside closes "More". */}
+      <div ref={tabs}>
+        <nav className={s.tabbar} aria-label="Your order">
+          {primary.map((href) => {
+            const item = PORTAL_NAV.find((n) => n.href === href)!;
+            const n = badge(item.badge);
+            return (
+              <Link key={href} href={href} className={`${s.tab} ${active(href) ? s.tabActive : ""}`} aria-current={active(href) ? "page" : undefined}>
+                <Icon name={MOBILE_ICON[href]} size={22} />
+                {MOBILE_LABEL[href] ?? item.label}
+                {n > 0 && <span className={s.tabCount}>{n}</span>}
+              </Link>
+            );
+          })}
+          <button type="button" className={`${s.tab} ${more ? s.tabActive : ""}`} aria-expanded={more} aria-controls="portal-more" onClick={() => setMore((v) => !v)}>
+            <Icon name="more" size={22} />
+            More
+            {badges.adjustments > 0 && <span className={s.tabCount}>{badges.adjustments}</span>}
+          </button>
+        </nav>
+        {more && (
+          <div id="portal-more" className={s.moreSheet}>
+            {nav
+              .filter((n) => !MOBILE_PRIMARY.includes(n.href))
+              .map((item) => (
+                <Link key={item.href} href={item.href} className={`${s.moreItem} ${active(item.href) ? s.navActive : ""}`}>
+                  {item.label}
+                </Link>
+              ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

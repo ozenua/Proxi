@@ -14,6 +14,7 @@ import { DESIGN_STATUS, dateTime, shortDate, type Attachment, type DesignDetail 
 import { PortalHeader } from "../../PortalShell";
 import { AttachmentList, FilePicker, LoadError, Loading, useAction, useLoad } from "../../parts";
 import s from "../../portal.module.css";
+import { CommentThread } from "../../CommentThread";
 
 const KIND_LABEL = { approval: "Approved", change_request: "Requested changes", feedback: "Comment" } as const;
 
@@ -22,7 +23,7 @@ export default function DesignPage() {
   const { designId } = useParams<{ designId: string }>();
   const { data, setData, error, reload } = useLoad<{ design: DesignDetail }>(`/customer-portal/designs/${designId}`);
   const action = useAction();
-  const [mode, setMode] = useState<"none" | "approve" | "changes" | "comment">("none");
+  const [mode, setMode] = useState<"none" | "approve" | "changes">("none");
   const [text, setText] = useState("");
   const [area, setArea] = useState("");
   const [files, setFiles] = useState<Attachment[]>([]);
@@ -105,43 +106,26 @@ export default function DesignPage() {
                 </Button>
               </div>
             </form>
-          ) : mode === "comment" ? (
-            <form
-              className={s.card}
-              onSubmit={(e) => {
-                e.preventDefault();
-                void submit("feedback", { version: d.version, body: text });
-              }}
-            >
-              <h2 className={s.cardTitle}>Leave a comment</h2>
-              <TextArea label="Your comment" value={text} onChange={(e) => setText(e.target.value)} rows={4} maxLength={4000} required />
-              <div className={s.row}>
-                <Button type="submit" loading={action.busy} loadingLabel="Sending…" disabled={!text.trim()}>
-                  Post comment
-                </Button>
-                <Button type="button" variant="ghost" onClick={reset}>
-                  Cancel
-                </Button>
-              </div>
-            </form>
           ) : (
-            <section className={s.card}>
-              <h2 className={s.cardTitle}>{canRespond ? "What do you think?" : "Share your thoughts"}</h2>
-              {canRespond && (
-                <>
-                  <Button block onClick={() => setMode("approve")}>
-                    Approve version {d.version}
-                  </Button>
-                  <Button block variant="secondary" onClick={() => setMode("changes")}>
-                    Request changes
-                  </Button>
-                </>
-              )}
-              <Button block variant={canRespond ? "ghost" : "secondary"} onClick={() => setMode("comment")}>
-                Leave a comment
-              </Button>
-            </section>
+            canRespond && (
+              <section className={s.card}>
+                <h2 className={s.cardTitle}>What do you think?</h2>
+                <Button block onClick={() => setMode("approve")}>
+                  Approve version {d.version}
+                </Button>
+                <Button block variant="secondary" onClick={() => setMode("changes")}>
+                  Request changes
+                </Button>
+              </section>
+            )
           )}
+
+          <section className={s.card} aria-labelledby="design-comments">
+            <h2 id="design-comments" className={s.cardTitle}>
+              Comments on version {d.version}
+            </h2>
+            <CommentThread key={`${d.id}-${d.version}`} contextType="design" contextId={d.id} version={d.version} subject={`version ${d.version} of this design`} />
+          </section>
 
           {d.responses.length > 0 && (
             <section className={s.card} aria-labelledby="history">

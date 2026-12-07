@@ -43,6 +43,20 @@ export type Mail =
       /** One customer-safe line, e.g. "shared a new design for your review". */
       summary: string;
       url: string;
+    }
+  | {
+      /** Confirms a new login email (Settings → My account). Sent to the new address. */
+      kind: "email_change";
+      to: string;
+      url: string;
+    }
+  | {
+      /** Always-on account alert: password or login email changed. */
+      kind: "security_alert";
+      to: string;
+      change: "password_changed" | "email_changed";
+      /** For email_changed: the new address, so the owner can spot a takeover. */
+      newEmail?: string;
     };
 
 export interface Mailer {

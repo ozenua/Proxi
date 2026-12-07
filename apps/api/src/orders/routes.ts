@@ -186,6 +186,8 @@ export function orderRoutes({ db }: Deps) {
         businessId: draft.businessId,
         entityType: "Order",
         entityId: draft.id,
+        // The order is gone, so keep enough to describe it in Activity.
+        metadata: { order_ref: draft.reference, order_title: draft.title },
       });
       return ok(request, { deleted: true });
     });
@@ -238,15 +240,33 @@ export function customerData(input: CustomerInput) {
   };
 }
 
-/** Next per-workspace reference: ORD-0001, ORD-0002, … Retries on a race. */
+/**
+ * Next per-workspace reference with the workspace's prefix (Settings →
+ * Workspace preferences): ORD-0001, ORD-0002, … Retries on a race. The new
+ * order starts with the workspace's customer-portal defaults.
+ */
 async function createDraft(tx: Tx, businessId: string, customerId: string) {
-  const existing = await tx.order.findMany({ where: { businessId, reference: { startsWith: "ORD-" } }, select: { reference: true } });
-  let next = existing.reduce((max, o) => Math.max(max, Number(o.reference.slice(4)) || 0), 0) + 1;
+  const business = await tx.business.findUniqueOrThrow({ where: { id: businessId } });
+  const prefix = `${business.referencePrefix}-`;
+  const existing = await tx.order.findMany({ where: { businessId, reference: { startsWith: prefix } }, select: { reference: true } });
+  let next = existing.reduce((max, o) => Math.max(max, Number(o.reference.slice(prefix.length)) || 0), 0) + 1;
   for (let attempt = 0; attempt < 5; attempt++, next++) {
-    const reference = `ORD-${String(next).padStart(4, "0")}`;
+    const reference = `${prefix}${String(next).padStart(4, "0")}`;
     try {
       return await tx.order.create({
-        data: { businessId, customerId, reference, status: "draft", stepsDone: 1 },
+        data: {
+          businessId,
+          customerId,
+          reference,
+          status: "draft",
+          stepsDone: 1,
+          showProduction: business.portalShowProduction,
+          showDesigns: business.portalShowDesigns,
+          showFittings: business.portalShowFittings,
+          showPayments: business.portalShowPayments,
+          showCollection: business.portalShowCollection,
+          measurementsVisible: business.portalShowMeasurements,
+        },
         include: { customer: true },
       });
     } catch (err) {

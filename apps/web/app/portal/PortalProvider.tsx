@@ -45,6 +45,12 @@ export function PortalProvider({ children }: { children: ReactNode }) {
     }
   }, [handleError]);
 
+  // Keep badges (new messages, designs to approve) current while the portal is open.
+  useEffect(() => {
+    const timer = setInterval(() => document.visibilityState === "visible" && void refresh(), 30000);
+    return () => clearInterval(timer);
+  }, [refresh]);
+
   useEffect(() => {
     void refresh();
     api<{ session: { preview?: boolean } }>("/customer-portal/session")

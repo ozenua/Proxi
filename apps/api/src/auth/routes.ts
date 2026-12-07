@@ -194,9 +194,15 @@ export function authRoutes({ db, mailer, env }: Deps) {
       }
 
       await db.user.update({ where: { id: user.id }, data: { failedLoginCount: 0, lockedUntil: null } });
+      // Signing in reactivates a deactivated workspace (Settings → Security).
+      const reactivated = Boolean(user.business.deactivatedAt);
+      if (reactivated) {
+        user.business = await db.business.update({ where: { id: user.businessId }, data: { deactivatedAt: null } });
+        await audit(db, { eventType: "workspace.reactivated", actorType: "user", actorId: user.id, businessId: user.businessId, entityType: "Business", entityId: user.businessId });
+      }
       await startUserSession(db, env, reply, { userId: user.id, userAgent: request.headers["user-agent"] });
       await audit(db, { eventType: "auth.login.succeeded", actorType: "user", actorId: user.id, businessId: user.businessId });
-      return ok(request, { user: userView(user), business: businessView(user.business) });
+      return ok(request, { user: userView(user), business: businessView(user.business), reactivated });
     });
 
     app.post("/logout", async (request, reply) => {
@@ -252,7 +258,7 @@ export function authRoutes({ db, mailer, env }: Deps) {
       await db.$transaction(async (tx) => {
         const used = await tx.passwordResetToken.updateMany({ where: { id: reset.id, usedAt: null }, data: { usedAt: new Date() } });
         if (used.count === 0) throw resetInvalid();
-        await tx.user.update({ where: { id: reset.userId }, data: { passwordHash, failedLoginCount: 0, lockedUntil: null } });
+        await tx.user.update({ where: { id: reset.userId }, data: { passwordHash, passwordChangedAt: new Date(), failedLoginCount: 0, lockedUntil: null } });
         // Invalidate every other outstanding link and sign out all devices.
         await tx.passwordResetToken.updateMany({ where: { userId: reset.userId, usedAt: null }, data: { usedAt: new Date() } });
         await tx.userSession.updateMany({ where: { userId: reset.userId, revokedAt: null }, data: { revokedAt: new Date() } });
@@ -262,6 +268,30 @@ export function authRoutes({ db, mailer, env }: Deps) {
       await startUserSession(db, env, reply, { userId: reset.userId, userAgent: request.headers["user-agent"] });
       await audit(db, { eventType: "auth.password_reset.completed", actorType: "user", actorId: reset.userId, entityType: "User", entityId: reset.userId });
       return ok(request, { updated: true });
+    });
+
+    // ── Email change (Settings → My account) ───────────────────────────────
+
+    /** Opened from the link sent to the new address. Works without a session, like password reset. */
+    app.post("/email/confirm", { config: strict }, async (request) => {
+      const { token } = parse(z.object({ token: z.string().min(16).max(256) }), request.body);
+      const user = await db.user.findUnique({ where: { pendingEmailTokenHash: hashToken(token) } });
+      if (!user || !user.pendingEmail || !user.pendingEmailExpiresAt || user.pendingEmailExpiresAt <= new Date()) {
+        throw new AppError("EMAIL_CHANGE_INVALID", "This confirmation link is invalid or has expired. Change your email again from Settings.");
+      }
+      const newEmail = user.pendingEmail;
+      if (await db.user.findUnique({ where: { email: newEmail }, select: { id: true } })) {
+        await db.user.update({ where: { id: user.id }, data: { pendingEmail: null, pendingEmailTokenHash: null, pendingEmailExpiresAt: null } });
+        throw new AppError("EMAIL_TAKEN", "This email already has a Proxi account.");
+      }
+      await db.user.update({ where: { id: user.id }, data: { email: newEmail, pendingEmail: null, pendingEmailTokenHash: null, pendingEmailExpiresAt: null } });
+      try {
+        await mailer.send({ kind: "security_alert", to: user.email, change: "email_changed", newEmail });
+      } catch (err) {
+        console.error("security alert failed", { err });
+      }
+      await audit(db, { eventType: "auth.email.changed", actorType: "user", actorId: user.id, businessId: user.businessId, entityType: "User", entityId: user.id });
+      return ok(request, { email: newEmail });
     });
 
     // ── Google ─────────────────────────────────────────────────────────────
@@ -300,12 +330,26 @@ function verificationView(email: string, expiresAt: Date, resendAt: Date) {
   };
 }
 
-function businessView(business: { id: string; name: string; setupStatus: string }) {
-  return { id: business.id, name: business.name, setup_status: business.setupStatus };
+function businessView(business: { id: string; name: string; setupStatus: string; landingPage?: string; timeFormat?: string; dateFormat?: string; currency?: string }) {
+  return {
+    id: business.id,
+    name: business.name,
+    setup_status: business.setupStatus,
+    landing_page: business.landingPage ?? "overview",
+    time_format: business.timeFormat ?? "12h",
+    date_format: business.dateFormat ?? "DD/MM/YYYY",
+    currency: business.currency ?? "NGN",
+  };
 }
 
-function userView(user: { id: string; email: string; firstName: string; lastName: string }) {
-  return { id: user.id, email: user.email, first_name: user.firstName, last_name: user.lastName };
+function userView(user: { id: string; email: string; firstName: string; lastName: string; avatarMime?: string | null; avatarUpdatedAt?: Date | null }) {
+  return {
+    id: user.id,
+    email: user.email,
+    first_name: user.firstName,
+    last_name: user.lastName,
+    photo_url: user.avatarMime && user.avatarUpdatedAt ? `/api/v1/settings/account/photo?v=${user.avatarUpdatedAt.getTime()}` : null,
+  };
 }
 
 function invalidCredentials() {

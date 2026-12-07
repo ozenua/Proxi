@@ -23,6 +23,37 @@ export function useErrorText() {
   );
 }
 
+/**
+ * Run `tick` every `ms` while the page is visible (live updates without a
+ * realtime service). Pauses in background tabs and runs once on return.
+ */
+export function usePolling(tick: () => void | Promise<void>, ms: number, enabled = true) {
+  const fn = useRef(tick);
+  fn.current = tick;
+  useEffect(() => {
+    if (!enabled) return;
+    let busy = false;
+    const run = async () => {
+      if (busy || document.visibilityState !== "visible") return;
+      busy = true;
+      try {
+        await fn.current();
+      } catch {
+        /* the next tick retries */
+      } finally {
+        busy = false;
+      }
+    };
+    const timer = setInterval(() => void run(), ms);
+    const onVisible = () => document.visibilityState === "visible" && void run();
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [ms, enabled]);
+}
+
 /** Load one workspace endpoint (null path = wait). Keeps the last data while reloading. */
 export function useLoad<T>(path: string | null) {
   const text = useErrorText();

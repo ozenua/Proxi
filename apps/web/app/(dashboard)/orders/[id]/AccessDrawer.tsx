@@ -9,6 +9,7 @@ import { Modal } from "@/components/ui/Modal";
 import { TextArea } from "@/components/ui/TextArea";
 import { api } from "@/lib/api";
 import { ACCESS_STATE, dateTime, type Access } from "@/lib/workspace";
+import { Switch } from "../../settings/parts";
 import { Skeleton, useAction, useLoad } from "../../ws";
 import s from "../../workspace.module.css";
 import { useOrder } from "./OrderWorkspace";
@@ -162,6 +163,8 @@ export function AccessDrawer({ open, onClose }: { open: boolean; onClose: () => 
               </>
             )}
 
+            <SectionsPanel orderId={order.id} />
+
             <div className={s.stackTight} style={{ borderTop: "1px solid var(--color-border)", paddingTop: 16 }}>
               <p className={s.cardTitle}>Link controls</p>
               <div className={s.formActions}>
@@ -225,5 +228,51 @@ export function AccessDrawer({ open, onClose }: { open: boolean; onClose: () => 
         {action.error && <span className={s.fieldError}> {action.error}</span>}
       </Modal>
     </Drawer>
+  );
+}
+
+type Sections = { production: boolean; designs: boolean; fittings: boolean; payments: boolean; collection: boolean; measurements: boolean };
+const SECTION_LABELS: [keyof Sections, string][] = [
+  ["production", "Production progress"],
+  ["designs", "Design references"],
+  ["fittings", "Fitting information"],
+  ["payments", "Payment summary"],
+  ["collection", "Collection & delivery"],
+  ["measurements", "Measurements"],
+];
+
+/** Per-order override of Settings → Customer portal defaults. Each switch saves straight away. */
+function SectionsPanel({ orderId }: { orderId: string }) {
+  const { data, setData, error } = useLoad<{ sections: Sections }>(`/orders/${orderId}/portal-sections`);
+  const action = useAction();
+
+  async function toggle(key: keyof Sections, on: boolean) {
+    if (!data) return;
+    const previous = data;
+    setData({ sections: { ...data.sections, [key]: on } });
+    const out = await action.run(() => api<{ sections: Sections }>(`/orders/${orderId}/portal-sections`, { method: "PUT", body: { ...previous.sections, [key]: on } }));
+    setData(out ?? previous);
+  }
+
+  return (
+    <div className={s.stackTight} style={{ borderTop: "1px solid var(--color-border)", paddingTop: 16 }}>
+      <p className={s.cardTitle}>What the customer sees</p>
+      {error ? (
+        <p className={s.fieldError}>{error.message}</p>
+      ) : !data ? (
+        <Skeleton rows={3} label="Loading what the customer sees" />
+      ) : (
+        <ul style={{ display: "flex", flexDirection: "column", gap: 4, margin: 0, padding: 0, listStyle: "none" }}>
+          {SECTION_LABELS.map(([key, label]) => (
+            <li key={key} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+              <span className={s.small}>{label}</span>
+              <Switch hideLabel label={label} checked={data.sections[key]} disabled={action.busy} onChange={(on) => void toggle(key, on)} />
+            </li>
+          ))}
+        </ul>
+      )}
+      {action.error && <p className={s.fieldError}>{action.error}</p>}
+      <p className={s.small}>Internal notes are never shown. New orders start from Settings → Customer portal.</p>
+    </div>
   );
 }

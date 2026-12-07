@@ -16,6 +16,8 @@ import { DESIGN_STATUS, dateTime, sectionHref, type DesignDetail, type DesignSum
 import { ACCEPT, AttachmentList, Card, checkFile, Empty, LoadError, PrivateTag, Skeleton, useAction, useErrorText, useLoad } from "../../../ws";
 import s from "../../../workspace.module.css";
 import { useOrder } from "../OrderWorkspace";
+import { CommentThread } from "../../../CommentThread";
+import { Segmented } from "@/components/ui/Controls";
 
 /** Designs (PRD §6, WS-ORD-05): files, immutable versions, visibility and review outcomes. */
 export function Designs() {
@@ -188,6 +190,7 @@ function DesignDetailView({ id, garments }: { id: string; garments: GarmentRow[]
   const [versionFile, setVersionFile] = useState<File | null>(null);
   const [versionBusy, setVersionBusy] = useState(false);
   const [versionError, setVersionError] = useState<string | null>(null);
+  const [commentVersion, setCommentVersion] = useState<number | null>(null);
   const versionInput = useRef<HTMLInputElement>(null);
 
   if (error) {
@@ -310,6 +313,24 @@ function DesignDetailView({ id, garments }: { id: string; garments: GarmentRow[]
             ) : (
               <p className={s.muted}>{d.visibility === "customer" ? "The customer hasn’t responded yet." : "Share this design to collect the customer’s feedback."}</p>
             )}
+          </Card>
+
+          <Card
+            title="Comments"
+            id="design-comments"
+            action={
+              d.versions.length > 1 && (
+                <Segmented
+                  label="Version"
+                  size="sm"
+                  value={String(commentVersion ?? d.version)}
+                  onChange={(v) => setCommentVersion(Number(v))}
+                  options={[...d.versions].reverse().map((v) => ({ value: String(v.version), label: `v${v.version}` }))}
+                />
+              )
+            }
+          >
+            <CommentThread key={`${d.id}-${commentVersion ?? d.version}`} orderId={order.id} contextType="design" contextId={d.id} version={commentVersion ?? d.version} readOnly={readOnly} subject={`version ${commentVersion ?? d.version}`} />
           </Card>
 
           <Card title="Version history" id="versions">

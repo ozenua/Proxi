@@ -5,6 +5,7 @@ import { AuthHeading, AuthShell, FieldError, TextLink, authStyles as s } from "@
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { TextField } from "@/components/ui/TextField";
+import { useToast } from "@/components/ui/Toast";
 import { api, ApiError, type AuthResult } from "@/lib/api";
 
 type Problem =
@@ -14,6 +15,7 @@ type Problem =
 
 export function LoginForm() {
   const router = useRouter();
+  const toast = useToast();
   const emailRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
   const [email, setEmail] = useState("");
@@ -34,8 +36,10 @@ export function LoginForm() {
 
     setPending(true);
     try {
-      await api<AuthResult>("/auth/login", { body: { email, password } });
-      router.replace("/overview");
+      const out = await api<AuthResult & { reactivated?: boolean }>("/auth/login", { body: { email, password } });
+      if (out.reactivated) toast("Welcome back. Your workspace and customer links are active again.");
+      // Settings → Workspace preferences → Default landing page.
+      router.replace(`/${out.business.landing_page ?? "overview"}`);
     } catch (err) {
       setPending(false);
       if (!(err instanceof ApiError)) return setProblem({ kind: "other", message: "Something went wrong. Please try again." });

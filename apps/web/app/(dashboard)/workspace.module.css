@@ -182,3 +182,22 @@
   .stage { grid-template-columns: 28px minmax(0, 1fr); }
   .stageControls { grid-column: 2; }
 }
+
+/* ── Messaging & comments ─────────────────────────────────────────── */
+.threadScroll { max-height: 60vh; overflow-y: auto; overscroll-behavior: contain; padding-right: 4px; }
+.textButton { padding: 0; border: 0; background: none; font: inherit; font-size: 13px; font-weight: 500; color: var(--color-muted); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.textButton:hover { color: var(--color-ink); }
+.replyingTo { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px; border-left: 3px solid var(--color-ink); border-radius: 8px; background: #f6f6f6; }
+.quote { display: block; max-width: 100%; padding: 6px 10px; border-left: 3px solid var(--color-border-filled); border-radius: 6px; background: #f6f6f6; font-size: 13px; line-height: 1.4; color: var(--color-muted); overflow-wrap: anywhere; }
+.mine .quote { align-self: flex-end; }
+.comments { display: flex; flex-direction: column; gap: 14px; margin: 0; padding: 0; list-style: none; }
+.commentThread { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--color-border); border-radius: 18px; background: #fff; }
+.commentInternal { background: #fafafa; border-style: dashed; }
+.comment { display: flex; flex-direction: column; gap: 6px; }
+.commentHead { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 13px; color: var(--color-subtle); }
+.commentAuthor { font-weight: 600; color: var(--color-ink); }
+.commentReplies { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0 0 0 14px; list-style: none; border-left: 2px solid var(--color-disabled-bg); }
+.unreadDot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--color-danger); }
+.inboxItem { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 14px 12px; margin: 0 -12px; border-radius: 14px; color: inherit; text-decoration: none; }
+.inboxItem:hover { background: #f7f7f7; }
+.inboxUnread .listTitle { font-weight: 700; }

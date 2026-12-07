@@ -127,7 +127,46 @@ export type StageRow = {
   hold_reason: string | null;
 };
 
-export type Message = { id: string; sender: "designer" | "customer"; sender_name: string; body: string; client_key: string | null; created_at: string; attachments: Attachment[] };
+export type MessageRef = { id: string; sender: "designer" | "customer"; sender_name: string; body: string };
+export type Message = {
+  id: string;
+  sender: "designer" | "customer";
+  sender_name: string;
+  body: string;
+  client_key: string | null;
+  created_at: string;
+  attachments: Attachment[];
+  reply_to: MessageRef | null;
+};
+/** Thread read markers: own messages created at or before other_read_at have been seen. */
+export type ReadState = { other_read_at: string | null; my_read_at: string | null };
+
+export type CommentContextType = "order" | "garment" | "design" | "fitting";
+export type CommentEntry = {
+  id: string;
+  author: { type: "designer" | "customer"; name: string; is_me: boolean };
+  body: string;
+  visibility: "customer" | "internal";
+  client_key: string | null;
+  created_at: string;
+  attachments: Attachment[];
+};
+export type CommentThread = CommentEntry & {
+  context: { type: CommentContextType; id: string; version: number | null; label: string | null };
+  replies: CommentEntry[];
+  last_activity_at: string;
+  awaiting_reply: boolean;
+};
+
+export type InboxItem = {
+  order: { id: string; reference: string; title: string | null; status: OrderStatus };
+  customer: { id: string; name: string };
+  last_message: { sender: "designer" | "customer"; body: string; has_attachments: boolean; created_at: string } | null;
+  unread_count: number;
+  comments_awaiting_reply: number;
+  last_activity_at: string;
+};
+export type InboxTotals = { unread_conversations: number; unread_messages: number; comments_awaiting_reply: number };
 
 export type AdjustmentStatus = "submitted" | "under_review" | "awaiting_clarification" | "accepted" | "in_progress" | "completed" | "declined" | "withdrawn";
 

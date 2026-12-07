@@ -3,6 +3,7 @@
  *
  *   tsx --env-file-if-exists=.env   scripts/db.ts <migrate|migrate-dev|status|seed>
  *   tsx --env-file=.env.staging     scripts/db.ts <migrate|status> --target staging --confirm-staging
+ *   Other arguments are passed to Prisma, e.g. `migrate-dev --name add_x --create-only`.
  *
  * - Default target is local: DATABASE_URL must be on this machine.
  * - Staging needs its own env file, --target staging and --confirm-staging.
@@ -14,6 +15,8 @@ import { assertLocalDatabase, assertRemoteDatabase, databaseLabel } from "../src
 
 const [command, ...flags] = process.argv.slice(2);
 const target = flags.includes("--target") ? flags[flags.indexOf("--target") + 1] : "local";
+// Everything except our own flags goes to the underlying command.
+const passThrough = flags.filter((f, i) => f !== "--confirm-staging" && f !== "--target" && flags[i - 1] !== "--target");
 const url = process.env.DATABASE_URL;
 
 const commands: Record<string, { args: string[]; staging: boolean }> = {
@@ -46,5 +49,5 @@ try {
 }
 
 console.log(`→ ${command} on ${target.toUpperCase()} database ${databaseLabel(url!)}`);
-const result = spawnSync("npx", spec.args, { stdio: "inherit", env: process.env });
+const result = spawnSync("npx", [...spec.args, ...passThrough], { stdio: "inherit", env: process.env });
 process.exit(result.status ?? 1);

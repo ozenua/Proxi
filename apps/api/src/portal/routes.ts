@@ -1,15 +1,18 @@
-import type { Prisma } from "@prisma/client";
+import type { Business, Prisma } from "@prisma/client";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import type { Deps } from "../app.js";
 import { requirePortal } from "../customer-access/routes.js";
 import { audit } from "../lib/audit.js";
+import { randomToken } from "../lib/crypto.js";
 import { AppError } from "../lib/errors.js";
 import { ok, parse } from "../lib/http.js";
+import { wantsEmail } from "../settings/notifications.js";
 import type { Storage } from "../lib/storage.js";
 import { ORDER_FILE } from "../orders/catalog.js";
 import { paymentSummary } from "../orders/flow.js";
 import { sniffImage } from "../workspace/options.js";
+import { commentInput, contextQuery, createComment, listThreads, resolveContext, threadView } from "../messaging/comments.js";
 
 /**
  * Customer portal (PRD FE-02 … FE-12, BE-02 … BE-12).
@@ -23,6 +26,14 @@ import { sniffImage } from "../workspace/options.js";
 export function portalRoutes({ db, mailer, env, storage }: Deps & { storage: Storage }) {
   return async function (app: FastifyInstance) {
     app.addHook("preHandler", requirePortal(db));
+    // Sections the designer hasn't shared on this order are refused on the server (Settings → Customer portal).
+    app.addHook("preHandler", async (request) => {
+      const url = request.routeOptions.url ?? "";
+      const section = SECTION_ROUTES.find(([prefix]) => url.startsWith(prefix))?.[1];
+      if (!section) return;
+      const order = await db.order.findUniqueOrThrow({ where: { id: request.portal!.orderId }, select: { showDesigns: true, showProduction: true, showPayments: true, showCollection: true } });
+      if (!order[section]) throw new AppError("RESOURCE_NOT_FOUND", "This part of your order isn’t shared yet.");
+    });
     app.addContentTypeParser([...ORDER_FILE.TYPES], { parseAs: "buffer", bodyLimit: ORDER_FILE.MAX_BYTES }, (_req, body, done) => done(null, body));
 
     const orderId = (r: FastifyRequest) => r.portal!.orderId;
@@ -37,12 +48,13 @@ export function portalRoutes({ db, mailer, env, storage }: Deps & { storage: Sto
         db.garment.findMany({ where: { orderId: id, archivedAt: null }, orderBy: { position: "asc" } }),
         db.orderFile.findMany({ where: { orderId: id, visibility: "customer" }, orderBy: { createdAt: "asc" } }),
         db.productionStage.findMany({ where: { orderId: id }, orderBy: { position: "asc" } }),
-        db.fitting.findMany({ where: { orderId: id, visible: true, status: "scheduled", startsAt: { gte: new Date() } }, orderBy: { startsAt: "asc" }, take: 3 }),
+        db.fitting.findMany({ where: { orderId: id, visible: true, status: "scheduled", startsAt: { gte: new Date() }, order: { showFittings: true } }, orderBy: { startsAt: "asc" }, take: 3 }),
         db.message.findMany({ where: { orderId: id }, orderBy: { createdAt: "desc" }, take: 20 }),
         db.adjustment.findMany({ where: { orderId: id }, orderBy: { updatedAt: "desc" } }),
         db.payment.findMany({ where: { orderId: id }, orderBy: { receivedAt: "desc" } }),
       ]);
-      const designs = files.filter((f) => f.kind === "image");
+      const sections = sectionsView(order);
+      const designs = sections.designs ? files.filter((f) => f.kind === "image") : [];
       const awaiting = designs.filter((f) => f.approvalStatus === "awaiting");
       const unread = messages.filter((m) => m.senderType === "designer" && (!order.customerReadMessagesAt || m.createdAt > order.customerReadMessagesAt));
       const clarify = adjustments.filter((a) => a.status === "awaiting_clarification");
@@ -55,7 +67,7 @@ export function portalRoutes({ db, mailer, env, storage }: Deps & { storage: Sto
       }
       for (const a of clarify) pending.push({ type: "adjustment_clarification", title: "Your designer has a question", detail: a.title, href: `/portal/adjustments/${a.id}` });
       if (unread.length) pending.push({ type: "messages", title: `${unread.length} new message${unread.length === 1 ? "" : "s"}`, detail: `From ${order.business.displayName || order.business.name}`, href: "/portal/conversations" });
-      if (["ready", "out_for_delivery", "delivered"].includes(order.fulfillmentStatus) && !order.receiptConfirmedAt) {
+      if (sections.collection && ["ready", "out_for_delivery", "delivered"].includes(order.fulfillmentStatus) && !order.receiptConfirmedAt) {
         pending.push({ type: "confirm_receipt", title: order.fulfillmentMethod === "delivery" ? "Confirm you received your order" : "Your garments are ready", detail: "Let your designer know once you have them", href: "/portal/collection" });
       }
 
@@ -63,8 +75,8 @@ export function portalRoutes({ db, mailer, env, storage }: Deps & { storage: Sto
       const activity: Array<{ label: string; at: Date }> = [];
       if (order.publishedAt) activity.push({ label: "Your order was created", at: order.publishedAt });
       for (const d of designs) activity.push({ label: d.version > 1 ? `A new version of “${d.title}” was shared` : `Design “${d.title}” was shared`, at: d.updatedAt });
-      for (const s of stages) if (s.visible && s.status === "completed" && s.completedAt) activity.push({ label: `${s.name} completed`, at: s.completedAt });
-      for (const p of payments.slice(0, 3)) activity.push({ label: "A payment was recorded", at: p.receivedAt });
+      if (sections.production) for (const s of stages) if (s.visible && s.status === "completed" && s.completedAt) activity.push({ label: `${s.name} completed`, at: s.completedAt });
+      if (sections.payments) for (const p of payments.slice(0, 3)) activity.push({ label: "A payment was recorded", at: p.receivedAt });
       if (order.receiptConfirmedAt) activity.push({ label: "You confirmed receipt", at: order.receiptConfirmedAt });
       activity.sort((a, b) => b.at.getTime() - a.at.getTime());
 
@@ -74,6 +86,8 @@ export function portalRoutes({ db, mailer, env, storage }: Deps & { storage: Sto
       return ok(request, {
         business: businessView(order.business),
         customer: { first_name: order.customer.firstName },
+        welcome: order.business.portalWelcome ? order.business.portalWelcome.replace(/\{first name\}/gi, order.customer.firstName) : null,
+        sections,
         order: {
           reference: order.reference,
           title: order.title,
@@ -83,7 +97,7 @@ export function portalRoutes({ db, mailer, env, storage }: Deps & { storage: Sto
           garment_count: garments.length,
           status: customerStatus(order, awaiting.length, stages),
         },
-        progress,
+        progress: sections.production ? progress : null,
         upcoming_fittings: fittings.map(fittingView),
         pending_actions: pending,
         recent_activity: activity.slice(0, 5).map((a) => ({ label: a.label, at: a.at.toISOString() })),
@@ -210,12 +224,54 @@ export function portalRoutes({ db, mailer, env, storage }: Deps & { storage: Sto
       return ok(request, { design: designDetail(await ownedDesign(request)) });
     });
 
+    /**
+     * Kept for compatibility: a design comment now lives with the other
+     * contextual comments (GET/POST /customer-portal/comments), tied to the
+     * version it is about. The response shape is unchanged.
+     */
     app.post("/customer-portal/designs/:designId/feedback", async (request) => {
       const file = await ownedDesign(request);
       const body = parse(z.object({ version: versionField, body: longText("Write your comment.") }), request.body);
-      await db.designResponse.create({ data: { orderId: file.orderId, fileId: file.id, kind: "feedback", version: Math.min(body.version, file.version), body: body.body } });
-      await record(request, "design.feedback", file.id, `left a comment on “${file.title}”`);
+      const order = await loadOrder(request);
+      const out = await createComment(db, {
+        orderId: file.orderId,
+        author: { type: "customer", id: order.customerId, name: order.customer.firstName },
+        input: { context_type: "design", context_id: file.id, version: Math.min(body.version, file.version), body: body.body, client_key: `fb_${randomToken(12)}`, attachment_ids: [] },
+      });
+      await record(request, "comment.created", file.id, `commented on “${out.context.label}”`, { entityType: "OrderFile", path: `?section=designs&item=${file.id}` });
       return ok(request, { design: designDetail(await ownedDesign(request)) });
+    });
+
+    // ── Contextual comments ──────────────────────────────────────────────
+    const fileUrl = (a: { id: string }) => `/api/v1/customer-portal/files/${a.id}`;
+
+    app.get("/customer-portal/comments", async (request) => {
+      const q = parse(contextQuery, request.query);
+      const id = orderId(request);
+      // A specific context must be one the customer can see.
+      if (q.context_type) await resolveContext(db, id, { type: q.context_type, id: q.context_id ?? (q.context_type === "order" ? id : null), version: q.version }, "customer");
+      const threads = await listThreads(db, id, { type: q.context_type, id: q.context_type === "order" ? id : q.context_id, version: q.version }, "customer");
+      return ok(request, { comments: threads.map(({ row, label }) => threadView(row, "customer", fileUrl, label)) });
+    });
+
+    app.post("/customer-portal/comments", { config: { rateLimit: { max: 30, timeWindow: "1 minute" } } }, async (request) => {
+      const input = parse(commentInput, request.body);
+      const order = await loadOrder(request);
+      // Visibility is never taken from the customer: their comments are always shared.
+      const out = await createComment(db, {
+        orderId: order.id,
+        author: { type: "customer", id: order.customerId, name: order.customer.firstName },
+        input: { ...input, visibility: undefined },
+      });
+      if (out.created) {
+        const ctx = out.context;
+        const entityType = { order: "Order", garment: "Garment", design: "OrderFile", fitting: "Fitting" }[ctx.type];
+        await record(request, "comment.created", ctx.id, `${out.comment.parentId ? "replied to a comment on" : "commented on"} ${ctx.type === "order" ? "the order" : `“${ctx.label}”`}`, {
+          entityType,
+          path: ctx.section === "overview" ? "" : `?section=${ctx.section}&item=${ctx.item}`,
+        });
+      }
+      return ok(request, { comment: threadView(out.thread, "customer", fileUrl, out.context.label) });
     });
 
     // ── Production & fittings (BE-05, BE-09) ─────────────────────────────
@@ -223,7 +279,7 @@ export function portalRoutes({ db, mailer, env, storage }: Deps & { storage: Sto
       const id = orderId(request);
       const [stages, fittings] = await Promise.all([
         db.productionStage.findMany({ where: { orderId: id }, orderBy: { position: "asc" } }),
-        db.fitting.findMany({ where: { orderId: id, visible: true }, orderBy: { startsAt: "asc" } }),
+        db.fitting.findMany({ where: { orderId: id, visible: true, order: { showFittings: true } }, orderBy: { startsAt: "asc" } }),
       ]);
       const today = startOfToday();
       return ok(request, {
@@ -244,18 +300,39 @@ export function portalRoutes({ db, mailer, env, storage }: Deps & { storage: Sto
     });
 
     // ── Conversations (BE-06) ────────────────────────────────────────────
+    /**
+     * History (newest page, or ?before= for older) or, for live updates,
+     * ?after= for anything newer. Opening the newest page marks the thread
+     * read; polling with ?after= does not (the page calls /messages/read).
+     */
     app.get("/customer-portal/messages", async (request) => {
-      const q = parse(z.object({ before: z.string().datetime().optional(), limit: z.coerce.number().int().min(1).max(50).default(30) }), request.query);
+      const q = parse(
+        z.object({ before: z.iso.datetime().optional(), after: z.iso.datetime().optional(), limit: z.coerce.number().int().min(1).max(50).default(30) }),
+        request.query,
+      );
       const id = orderId(request);
       const rows = await db.message.findMany({
-        where: { orderId: id, ...(q.before ? { createdAt: { lt: new Date(q.before) } } : {}) },
-        orderBy: { createdAt: "desc" },
+        where: { orderId: id, ...(q.before ? { createdAt: { lt: new Date(q.before) } } : q.after ? { createdAt: { gt: new Date(q.after) } } : {}) },
+        orderBy: { createdAt: q.after ? "asc" : "desc" },
         take: q.limit + 1,
-        include: { attachments: true },
+        include: messageInclude,
       });
-      if (!q.before && !request.portal!.preview) await db.order.update({ where: { id }, data: { customerReadMessagesAt: new Date() } });
+      if (!q.before && !q.after && !request.portal!.preview) await db.order.update({ where: { id }, data: { customerReadMessagesAt: new Date() } });
       const more = rows.length > q.limit;
-      return ok(request, { messages: rows.slice(0, q.limit).reverse().map(messageView), has_more: more });
+      const page = rows.slice(0, q.limit);
+      const order = await db.order.findUniqueOrThrow({ where: { id }, select: { designerReadMessagesAt: true, customerReadMessagesAt: true } });
+      return ok(request, {
+        messages: (q.after ? page : page.reverse()).map(messageView),
+        has_more: more,
+        // Own messages created at or before this time have been seen by the designer.
+        read_state: { other_read_at: order.designerReadMessagesAt?.toISOString() ?? null, my_read_at: order.customerReadMessagesAt?.toISOString() ?? null },
+      });
+    });
+
+    app.post("/customer-portal/messages/read", async (request) => {
+      const at = new Date();
+      await db.order.update({ where: { id: orderId(request) }, data: { customerReadMessagesAt: at } });
+      return ok(request, { read_at: at.toISOString() });
     });
 
     app.post("/customer-portal/messages", { config: { rateLimit: { max: 30, timeWindow: "1 minute" } } }, async (request) => {
@@ -266,19 +343,27 @@ export function portalRoutes({ db, mailer, env, storage }: Deps & { storage: Sto
             body: z.string().trim().max(4000, { error: "Keep messages under 4,000 characters." }).default(""),
             client_key: z.string().min(8).max(64, { error: "Invalid message key." }),
             attachment_ids: attachmentIds,
+            reply_to_id: z.string().min(1).max(64).nullish(),
           })
           .refine((v) => v.body.length > 0 || v.attachment_ids.length > 0, { error: "Write a message or attach a file.", path: ["body"] }),
         request.body,
       );
       // Duplicate protection: the same client key returns the original message.
-      const existing = await db.message.findUnique({ where: { orderId_clientKey: { orderId: order.id, clientKey: body.client_key } }, include: { attachments: true } });
+      const existing = await db.message.findUnique({ where: { orderId_clientKey: { orderId: order.id, clientKey: body.client_key } }, include: messageInclude });
       if (existing) return ok(request, { message: messageView(existing) });
+      if (body.reply_to_id && !(await db.message.count({ where: { id: body.reply_to_id, orderId: order.id } }))) {
+        throw new AppError("RESOURCE_NOT_FOUND", "The message you’re replying to isn’t available.");
+      }
       const message = await db.$transaction(async (tx) => {
-        const m = await tx.message.create({ data: { orderId: order.id, senderType: "customer", senderName: order.customer.firstName, body: body.body, clientKey: body.client_key } });
+        const m = await tx.message.create({
+          data: { orderId: order.id, senderType: "customer", senderName: order.customer.firstName, body: body.body, clientKey: body.client_key, replyToId: body.reply_to_id ?? null },
+        });
         await claim(tx, order.id, body.attachment_ids, { messageId: m.id });
-        return tx.message.findUniqueOrThrow({ where: { id: m.id }, include: { attachments: true } });
+        // Writing a message means the customer has read the thread up to now.
+        await tx.order.update({ where: { id: order.id }, data: { customerReadMessagesAt: new Date() } });
+        return tx.message.findUniqueOrThrow({ where: { id: m.id }, include: messageInclude });
       });
-      await record(request, "message.sent", message.id, "sent you a message");
+      await record(request, "message.sent", message.id, "sent you a message", { entityType: "Message", path: "?section=conversations" });
       return ok(request, { message: messageView(message) });
     });
 
@@ -289,7 +374,7 @@ export function portalRoutes({ db, mailer, env, storage }: Deps & { storage: Sto
       if (!Buffer.isBuffer(buf) || buf.length === 0) throw new AppError("UNSUPPORTED_FILE_TYPE", "Upload a PNG, JPG, WebP or PDF file.");
       const mime = sniffImage(buf) ?? (buf.subarray(0, 5).toString("ascii") === "%PDF-" ? "application/pdf" : null);
       if (!mime) throw new AppError("UNSUPPORTED_FILE_TYPE", "Upload a PNG, JPG, WebP or PDF file.");
-      const pending = await db.attachment.count({ where: { orderId: id, uploadedBy: "customer", messageId: null, designResponseId: null, adjustmentId: null, issueId: null, feedbackId: null } });
+      const pending = await db.attachment.count({ where: { orderId: id, uploadedBy: "customer", messageId: null, commentId: null, designResponseId: null, adjustmentId: null, issueId: null, feedbackId: null } });
       if (pending >= 20) throw new AppError("CONFLICT", "Send or remove your pending uploads first.");
       const key = await storage.put(`orders/${id}/customer`, buf);
       const a = await db.attachment.create({ data: { orderId: id, uploadedBy: "customer", fileName: cleanName(request.headers["x-file-name"]), mime, size: buf.length, storageKey: key } });
@@ -300,7 +385,11 @@ export function portalRoutes({ db, mailer, env, storage }: Deps & { storage: Sto
       const { fileId } = parse(z.object({ fileId: z.string().min(1).max(64) }), request.params);
       // Only attachments of this order: designer attachments are shared in the
       // conversation; business-only order files never come through here.
-      const a = await db.attachment.findFirst({ where: { id: fileId, orderId: orderId(request), OR: [{ uploadedBy: "customer" }, { messageId: { not: null } }] } });
+      // Customer uploads, files in the conversation, and files on comments the
+      // customer can see. Never files on internal comments.
+      const a = await db.attachment.findFirst({
+        where: { id: fileId, orderId: orderId(request), OR: [{ uploadedBy: "customer" }, { messageId: { not: null } }, { comment: { visibility: "customer" } }] },
+      });
       if (!a) throw new AppError("RESOURCE_NOT_FOUND", "File not found.");
       const bytes = await storage.get(a.storageKey);
       if (!bytes) throw new AppError("RESOURCE_NOT_FOUND", "File not found.");
@@ -470,10 +559,12 @@ export function portalRoutes({ db, mailer, env, storage }: Deps & { storage: Sto
     // ── Helpers ──────────────────────────────────────────────────────────
 
     /** Audit the customer action and email the designer (never blocks the action). */
-    async function record(request: FastifyRequest, eventType: string, entityId: string, summary: string) {
+    async function record(request: FastifyRequest, eventType: string, entityId: string, summary: string, opts: { entityType?: string; path?: string } = {}) {
       const order = await db.order.findUniqueOrThrow({ where: { id: orderId(request) }, include: { customer: true, business: { include: { users: true } } } });
-      await audit(db, { eventType, actorType: "customer", actorId: order.customerId, businessId: order.businessId, orderId: order.id, entityId, customerVisible: true, metadata: { summary } });
+      await audit(db, { eventType, actorType: "customer", actorId: order.customerId, businessId: order.businessId, orderId: order.id, entityType: opts.entityType, entityId, customerVisible: true, metadata: { summary } });
       for (const user of order.business.users) {
+        // Settings → Notifications: each designer chooses which customer actions they're emailed about.
+        if (!wantsEmail(user.notificationPrefs, eventType)) continue;
         try {
           await mailer.send({
             kind: "designer_notification",
@@ -482,7 +573,7 @@ export function portalRoutes({ db, mailer, env, storage }: Deps & { storage: Sto
             customerName: order.customer.firstName,
             orderReference: order.reference,
             summary,
-            url: `${env.WEB_ORIGIN}/orders/${order.id}`,
+            url: `${env.WEB_ORIGIN}/orders/${order.id}${opts.path ?? ""}`,
           });
         } catch (err) {
           // BE-13: email failure must not roll back a committed customer action.
@@ -509,7 +600,7 @@ type AttachTarget = { messageId?: string; designResponseId?: string; adjustmentI
 async function claim(tx: Prisma.TransactionClient, orderId: string, ids: string[], target: AttachTarget) {
   if (!ids.length) return;
   const { count } = await tx.attachment.updateMany({
-    where: { id: { in: ids }, orderId, uploadedBy: "customer", messageId: null, designResponseId: null, adjustmentId: null, issueId: null, feedbackId: null },
+    where: { id: { in: ids }, orderId, uploadedBy: "customer", messageId: null, commentId: null, designResponseId: null, adjustmentId: null, issueId: null, feedbackId: null },
     data: target,
   });
   if (count !== new Set(ids).size) throw new AppError("VALIDATION_ERROR", "One of the attachments couldn’t be used. Upload it again.");
@@ -572,15 +663,31 @@ function garmentStatus(files: Array<{ approvalStatus: string | null }>, stages: 
   return stages.some((s) => s.visible && (s.status === "in_progress" || s.status === "completed")) ? "in_production" : "not_started";
 }
 
-function businessView(b: { name: string; displayName: string | null; category: string | null; brandColor: string | null; logoMime: string | null; logoUpdatedAt: Date | null; phone: string | null; website: string | null }) {
+/** Only the contact details the designer marked "Visible to customers" (Settings → Business profile). */
+function businessView(b: Business) {
   return {
     name: b.displayName || b.name,
     category: b.category,
+    description: b.description,
     brand_color: b.brandColor,
     logo_url: b.logoMime && b.logoUpdatedAt ? `/api/v1/customer-portal/logo?v=${b.logoUpdatedAt.getTime()}` : null,
-    phone: b.phone,
-    website: b.website,
+    phone: b.showPhone ? b.phone : null,
+    website: b.showWebsite ? b.website : null,
+    email: b.showEmail ? b.contactEmail : null,
+    address: b.showAddress ? b.address : null,
+    instagram: b.showInstagram ? b.instagram : null,
   };
+}
+
+const SECTION_ROUTES: Array<[string, "showDesigns" | "showProduction" | "showPayments" | "showCollection"]> = [
+  ["/api/v1/customer-portal/designs", "showDesigns"],
+  ["/api/v1/customer-portal/production", "showProduction"],
+  ["/api/v1/customer-portal/payments", "showPayments"],
+  ["/api/v1/customer-portal/fulfillment", "showCollection"],
+];
+
+function sectionsView(o: { showProduction: boolean; showDesigns: boolean; showFittings: boolean; showPayments: boolean; showCollection: boolean; measurementsVisible: boolean }) {
+  return { production: o.showProduction, designs: o.showDesigns, fittings: o.showFittings, payments: o.showPayments, collection: o.showCollection, measurements: o.measurementsVisible };
 }
 
 function garmentView(g: { id: string; name: string; category: string; type: string; quantity: number; description: string | null }) {
@@ -625,8 +732,19 @@ function attachmentView(a: { id: string; fileName: string; mime: string; size: n
   return { id: a.id, file_name: a.fileName, mime: a.mime, size: a.size, uploaded_by: a.uploadedBy, url: `/api/v1/customer-portal/files/${a.id}` };
 }
 
-function messageView(m: Prisma.MessageGetPayload<{ include: { attachments: true } }>) {
-  return { id: m.id, sender: m.senderType, sender_name: m.senderName, body: m.body, client_key: m.clientKey, created_at: m.createdAt.toISOString(), attachments: m.attachments.map(attachmentView) };
+const messageInclude = { attachments: true, replyTo: { select: { id: true, senderType: true, senderName: true, body: true } } } satisfies Prisma.MessageInclude;
+
+function messageView(m: Prisma.MessageGetPayload<{ include: typeof messageInclude }>) {
+  return {
+    id: m.id,
+    sender: m.senderType,
+    sender_name: m.senderName,
+    body: m.body,
+    client_key: m.clientKey,
+    created_at: m.createdAt.toISOString(),
+    attachments: m.attachments.map(attachmentView),
+    reply_to: m.replyTo ? { id: m.replyTo.id, sender: m.replyTo.senderType, sender_name: m.replyTo.senderName, body: m.replyTo.body.slice(0, 160) } : null,
+  };
 }
 
 function adjustmentView(a: Prisma.AdjustmentGetPayload<{ include: { garment: true; fitting: true; notes: true; attachments: true } }>) {
@@ -646,7 +764,7 @@ function adjustmentView(a: Prisma.AdjustmentGetPayload<{ include: { garment: tru
 }
 
 function fulfillmentView(
-  o: { fulfillmentMethod: string | null; fulfillmentStatus: string; fulfillmentDate: Date | null; fulfillmentWindow: string | null; fulfillmentAddress: string | null; fulfillmentAddressVisible: boolean; fulfillmentInstructions: string | null; trackingReference: string | null; receiptConfirmedAt: Date | null; business: { phone: string | null } },
+  o: { fulfillmentMethod: string | null; fulfillmentStatus: string; fulfillmentDate: Date | null; fulfillmentWindow: string | null; fulfillmentAddress: string | null; fulfillmentAddressVisible: boolean; fulfillmentInstructions: string | null; trackingReference: string | null; receiptConfirmedAt: Date | null; business: { phone: string | null; showPhone: boolean } },
   issues: Array<{ id: string; description: string; status: string; resolution: string | null; resolvedAt: Date | null; createdAt: Date }>,
 ) {
   return {
@@ -658,7 +776,7 @@ function fulfillmentView(
     address: o.fulfillmentAddressVisible ? o.fulfillmentAddress : null,
     instructions: o.fulfillmentInstructions,
     tracking_reference: o.trackingReference,
-    contact_phone: o.business.phone,
+    contact_phone: o.business.showPhone ? o.business.phone : null,
     receipt_confirmed_at: o.receiptConfirmedAt?.toISOString() ?? null,
     // An open issue means the order isn't presented as successfully completed.
     open_issue: issues.some((i) => i.status === "open"),

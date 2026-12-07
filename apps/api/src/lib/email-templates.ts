@@ -65,5 +65,19 @@ export function renderMail(mail: Mail): RenderedMail {
         text: `${mail.customerName} ${mail.summary} on ${mail.orderReference}.\n\nOpen Proxi: ${mail.url}`,
         html: layout(`${mail.customerName} ${mail.summary}`, p(`Order ${mail.orderReference} · ${mail.businessName}`), { label: "Open in Proxi", url: mail.url }),
       };
+    case "email_change":
+      return {
+        subject: "Confirm your new Proxi email",
+        text: `Confirm this address as your Proxi login email: ${mail.url}\nThe link expires in 24 hours. Until you confirm, you keep signing in with your current email.`,
+        html: layout("Confirm your new email", p("Use the button below to make this your Proxi login email. The link expires in 24 hours. Until you confirm, you keep signing in with your current email."), { label: "Confirm email", url: mail.url }),
+      };
+    case "security_alert": {
+      const what = mail.change === "password_changed" ? "Your Proxi password was changed" : "Your Proxi login email was changed";
+      const detail =
+        mail.change === "password_changed"
+          ? "Other devices were signed out. If you didn’t do this, reset your password straight away from the Proxi sign-in page."
+          : `Your login email is now ${mail.newEmail ?? "a new address"}. If you didn’t do this, contact Proxi support straight away.`;
+      return { subject: what, text: `${what}.\n\n${detail}`, html: layout(what, p(detail)) };
+    }
   }
 }

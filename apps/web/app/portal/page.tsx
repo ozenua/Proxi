@@ -11,12 +11,12 @@ import s from "./portal.module.css";
 /** Overview (FE-03): what needs the customer, where the order is, what's next. */
 export default function PortalOverview() {
   const { overview } = usePortal();
-  const { business, customer, order, progress, pending_actions, upcoming_fittings, recent_activity, featured } = overview;
+  const { business, customer, order, progress, pending_actions, upcoming_fittings, recent_activity, featured, sections, welcome } = overview;
   const status = ORDER_STATUS[order.status];
 
   return (
     <>
-      <PortalHeader title={`Hello, ${customer.first_name}.`} lead={status.blurb(business.name)} />
+      <PortalHeader title={`Hello, ${customer.first_name}.`} lead={welcome ?? status.blurb(business.name)} />
       <div className={s.grid}>
         <div className={s.col}>
           {pending_actions.length > 0 && (
@@ -121,50 +121,54 @@ export default function PortalOverview() {
             </dl>
           </section>
 
-          <section className={s.card} aria-labelledby="progress">
-            <div className={s.spread}>
-              <h2 id="progress" className={s.cardTitle}>
-                Production progress
-              </h2>
-              {progress && <span className={s.small}>{progress.percent}%</span>}
-            </div>
-            {progress ? (
-              <>
-                <ProgressBar percent={progress.percent} label="Production progress" />
-                <p className={s.small}>
-                  {progress.completed} of {progress.total} stages complete{progress.current ? ` · Now: ${progress.current.name}` : ""}
-                </p>
-                <Link href="/portal/production" className={s.textLink}>
-                  See all stages →
-                </Link>
-              </>
-            ) : (
-              <p className={s.muted}>Production hasn’t started yet.</p>
-            )}
-          </section>
+          {sections.production && (
+            <section className={s.card} aria-labelledby="progress">
+              <div className={s.spread}>
+                <h2 id="progress" className={s.cardTitle}>
+                  Production progress
+                </h2>
+                {progress && <span className={s.small}>{progress.percent}%</span>}
+              </div>
+              {progress ? (
+                <>
+                  <ProgressBar percent={progress.percent} label="Production progress" />
+                  <p className={s.small}>
+                    {progress.completed} of {progress.total} stages complete{progress.current ? ` · Now: ${progress.current.name}` : ""}
+                  </p>
+                  <Link href="/portal/production" className={s.textLink}>
+                    See all stages →
+                  </Link>
+                </>
+              ) : (
+                <p className={s.muted}>Production hasn’t started yet.</p>
+              )}
+            </section>
+          )}
 
-          <section className={s.card} aria-labelledby="fittings">
-            <h2 id="fittings" className={s.cardTitle}>
-              Upcoming fittings
-            </h2>
-            {upcoming_fittings.length ? (
-              <ul className={s.list}>
-                {upcoming_fittings.map((f) => (
-                  <li key={f.id} className={s.listItem}>
-                    <span className={s.listBody}>
-                      <span className={s.listTitle}>{f.title}</span>
-                      <span className={s.small}>
-                        {dateTime(f.starts_at)}
-                        {f.location ? ` · ${f.location}` : ""}
+          {sections.fittings && (
+            <section className={s.card} aria-labelledby="fittings">
+              <h2 id="fittings" className={s.cardTitle}>
+                Upcoming fittings
+              </h2>
+              {upcoming_fittings.length ? (
+                <ul className={s.list}>
+                  {upcoming_fittings.map((f) => (
+                    <li key={f.id} className={s.listItem}>
+                      <span className={s.listBody}>
+                        <span className={s.listTitle}>{f.title}</span>
+                        <span className={s.small}>
+                          {dateTime(f.starts_at)}
+                          {f.location ? ` · ${f.location}` : ""}
+                        </span>
                       </span>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className={s.muted}>No fittings scheduled.</p>
-            )}
-          </section>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className={s.muted}>No fittings scheduled.</p>
+              )}
+            </section>
+          )}
         </div>
       </div>
     </>

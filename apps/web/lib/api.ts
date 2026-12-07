@@ -65,7 +65,8 @@ export async function api<T>(path: string, init: Init = {}): Promise<T> {
   return json.data as T;
 }
 
-export type User = { id: string; email: string; first_name: string; last_name: string };
+export type User = { id: string; email: string; first_name: string; last_name: string; photo_url?: string | null };
 export type SetupStatus = "pending" | "completed" | "skipped";
-export type Business = { id: string; name: string; setup_status: SetupStatus };
+export type LandingPage = "overview" | "orders" | "activity";
+export type Business = { id: string; name: string; setup_status: SetupStatus; landing_page?: LandingPage; time_format?: "12h" | "24h"; date_format?: string; currency?: string };
 export type AuthResult = { user: User; business: Business };

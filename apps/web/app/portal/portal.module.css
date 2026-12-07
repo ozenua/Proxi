@@ -135,10 +135,8 @@ a.listItem:hover .listTitle { text-decoration: underline; }
     background: #fff;
     border-top: 1px solid var(--color-disabled-bg);
   }
-  .tab { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 2px; border: 0; background: none; font: inherit; font-size: 11px; font-weight: 500; color: var(--color-subtle); text-decoration: none; cursor: pointer; }
-  .tabDot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: 0.4; }
+  .tab { position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; min-height: 52px; padding: 4px 2px; border: 0; background: none; font: inherit; font-size: 11px; font-weight: 500; color: var(--color-subtle); text-decoration: none; cursor: pointer; }
   .tabActive { color: var(--color-ink); }
-  .tabActive .tabDot { opacity: 1; }
   .tabCount { position: absolute; top: 0; right: 18%; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--color-danger); font-size: 10px; line-height: 16px; color: #fff; }
   .moreSheet { position: fixed; z-index: 29; left: 12px; right: 12px; bottom: calc(72px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 4px; padding: 8px; background: #fff; border-radius: 20px; box-shadow: 0 12px 24px rgba(0, 0, 0, 0.12); }
   .moreItem { padding: 12px 14px; border-radius: 14px; font-size: 15px; font-weight: 500; color: var(--color-ink); text-decoration: none; }
@@ -150,3 +148,22 @@ a.listItem:hover .listTitle { text-decoration: underline; }
 
 /* Designer preview of the portal (Orders & Customers PRD §14). */
 .previewBanner { margin: 0 0 20px; padding: 12px 16px; border-radius: 14px; background: #fff4d6; font-size: 14px; font-weight: 500; color: #6b4a00; }
+
+/* ── Messaging & comments ── */
+.threadScroll { max-height: 62vh; overflow-y: auto; overscroll-behavior: contain; padding-right: 4px; }
+.textButton { padding: 0; border: 0; background: none; font: inherit; font-size: 13px; font-weight: 500; color: var(--color-muted); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; min-height: 32px; }
+.textButton:hover { color: var(--color-ink); }
+.replyingTo { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px; border-left: 3px solid var(--color-black); border-radius: 8px; background: #f5f4f1; }
+.quote { display: block; max-width: 100%; padding: 6px 10px; border-left: 3px solid #d9d5cd; border-radius: 6px; background: #f5f4f1; font-size: 13px; line-height: 1.4; color: var(--color-muted); overflow-wrap: anywhere; }
+.failedBubble .bubble { background: #fdecec; color: var(--color-ink); }
+.retry { padding: 6px 12px; border: 1px solid #e5484d; border-radius: 16px; background: #fff; font: inherit; font-size: 13px; color: #c9353a; cursor: pointer; min-height: 32px; }
+.comments { display: flex; flex-direction: column; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.commentThread { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid #ece9e3; border-radius: 16px; background: #fff; }
+.comment { display: flex; flex-direction: column; gap: 6px; }
+.commentHead { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 13px; color: var(--color-subtle); }
+.commentAuthor { font-weight: 600; color: var(--color-ink); }
+.commentBody { font-size: 15px; line-height: 1.45; color: var(--color-ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+.commentReplies { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0 0 0 14px; list-style: none; border-left: 2px solid #ece9e3; }
+.disclosure { margin-top: 4px; }
+.disclosure > summary { display: inline-flex; align-items: center; min-height: 44px; font-size: 14px; font-weight: 500; color: var(--color-ink); cursor: pointer; }
+.disclosure[open] > summary { margin-bottom: 8px; }

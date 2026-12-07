@@ -9,6 +9,7 @@ import { Card, Empty, LoadError, ProgressBar, Skeleton, useLoad } from "../../..
 import s from "../../../workspace.module.css";
 import { useOrder } from "../OrderWorkspace";
 import { ActivityList } from "./Activity";
+import { CommentThread } from "../../../CommentThread";
 
 /** Order overview (PRD §4, WS-ORD-03): what needs attention, then the summary. */
 export function OrderOverviewSection({ onOpenAccess }: { onOpenAccess: () => void }) {
@@ -76,6 +77,10 @@ export function OrderOverviewSection({ onOpenAccess }: { onOpenAccess: () => voi
           ) : (
             <Empty title="No garments yet" action={!readOnly && <Link href={sectionHref(order.id, "garments")} className={s.link}>Add the first garment</Link>} />
           )}
+        </Card>
+
+        <Card title="Order comments" id="order-comments">
+          <CommentThread orderId={order.id} contextType="order" readOnly={readOnly} subject="the order as a whole" />
         </Card>
 
         <Card title="Recent activity" id="recent" action={<Link href={sectionHref(order.id, "activity")} className={s.link}>All activity</Link>}>

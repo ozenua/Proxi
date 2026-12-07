@@ -4,6 +4,7 @@ import { GARMENT_STATUS, ORDER_STATUS, humanize, shortDate, type OrderDetail } f
 import { PortalHeader } from "../PortalShell";
 import { LoadError, Loading, useLoad } from "../parts";
 import s from "../portal.module.css";
+import { CommentThread } from "../CommentThread";
 
 /** My order (FE-04): garments, key dates and — only if shared — measurements. */
 export default function MyOrder() {
@@ -53,8 +54,18 @@ export default function MyOrder() {
                   </>
                 )}
               </dl>
+              <details className={s.disclosure}>
+                <summary>Comments on {g.name}</summary>
+                <CommentThread contextType="garment" contextId={g.id} subject={g.name} />
+              </details>
             </section>
           ))}
+          <section className={s.card} aria-labelledby="order-comments">
+            <h2 id="order-comments" className={s.cardTitle}>
+              Comments on your order
+            </h2>
+            <CommentThread contextType="order" subject="your order" />
+          </section>
         </div>
         <div className={s.col}>
           <section className={s.card} aria-labelledby="details">

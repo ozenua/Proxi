@@ -2,7 +2,30 @@ import type { BadgeTone } from "@/components/ui/Badge";
 
 /** Shapes returned by /api/v1/customer-portal/* (customer-visible data only). */
 
-export type PortalBusiness = { name: string; category: string | null; brand_color: string | null; logo_url: string | null; phone: string | null; website: string | null };
+export type PortalBusiness = {
+  name: string;
+  category: string | null;
+  description: string | null;
+  brand_color: string | null;
+  logo_url: string | null;
+  /** Contact details are null unless the business made them visible (Settings → Business profile). */
+  phone: string | null;
+  website: string | null;
+  email: string | null;
+  address: string | null;
+  instagram: string | null;
+};
+
+/** What this order shares with the customer (Settings → Customer portal, per-order overrides). */
+export type PortalSections = { production: boolean; designs: boolean; fittings: boolean; payments: boolean; collection: boolean; measurements: boolean };
+
+/** Nav entries that depend on a shared section. */
+export const NAV_SECTION: Partial<Record<string, keyof PortalSections>> = {
+  "/portal/designs": "designs",
+  "/portal/production": "production",
+  "/portal/payments": "payments",
+  "/portal/collection": "collection",
+};
 
 export type Fitting = { id: string; title: string; starts_at: string; location: string | null; instructions: string | null; status: string };
 
@@ -27,6 +50,8 @@ export type DesignDetail = DesignSummary & {
 export type PortalOverview = {
   business: PortalBusiness;
   customer: { first_name: string };
+  welcome: string | null;
+  sections: PortalSections;
   order: { reference: string; title: string | null; occasion: string | null; order_date: string | null; expected_completion: string | null; garment_count: number; status: OrderStatus };
   progress: Progress;
   upcoming_fittings: Fitting[];
@@ -132,7 +157,36 @@ export const GARMENT_STATUS: Record<string, { label: string; tone: BadgeTone }> 
 
 export type Stage = { id: string; name: string; status: string; expected_date: string | null; completed_at: string | null; update: string | null };
 
-export type Message = { id: string; sender: "customer" | "designer"; sender_name: string | null; body: string; client_key: string | null; created_at: string; attachments: Attachment[] };
+export type MessageRef = { id: string; sender: "customer" | "designer"; sender_name: string | null; body: string };
+export type Message = {
+  id: string;
+  sender: "customer" | "designer";
+  sender_name: string | null;
+  body: string;
+  client_key: string | null;
+  created_at: string;
+  attachments: Attachment[];
+  reply_to: MessageRef | null;
+};
+/** Own messages created at or before other_read_at have been seen by the designer. */
+export type ReadState = { other_read_at: string | null; my_read_at: string | null };
+
+export type CommentContextType = "order" | "garment" | "design" | "fitting";
+export type CommentEntry = {
+  id: string;
+  author: { type: "designer" | "customer"; name: string; is_me: boolean };
+  body: string;
+  visibility: "customer";
+  client_key: string | null;
+  created_at: string;
+  attachments: Attachment[];
+};
+export type CommentThread = CommentEntry & {
+  context: { type: CommentContextType; id: string; version: number | null; label: string | null };
+  replies: CommentEntry[];
+  last_activity_at: string;
+  awaiting_reply: boolean;
+};
 
 export type Adjustment = {
   id: string;

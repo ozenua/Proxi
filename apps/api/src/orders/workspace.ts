@@ -15,6 +15,7 @@ import { productionProgress } from "../portal/routes.js";
 import { CURRENCIES, GARMENT_CATEGORIES, MEASUREMENT_HARD_RANGE, MEASUREMENT_KEYS, ORDER_FILE, PAYMENT_METHODS, STAGE_STATUSES } from "./catalog.js";
 import { cleanName, dateField, money, paymentSummary, readUpload, required, text } from "./flow.js";
 import { eventView } from "./activity.js";
+import { claimAttachments, commentInput, contextQuery, createComment, listThreads, resolveContext, threadView } from "../messaging/comments.js";
 
 const id = z.string().min(1).max(64);
 const clientKey = z.string().trim().min(8).max(64);
@@ -139,6 +140,13 @@ export function orderWorkspaceRoutes({ db, mailer, env, storage }: Deps & { stor
       type Pending = { type: string; title: string; detail: string; section: string; item: string | null; priority: number; at: string };
       const pending: Pending[] = [];
       for (const i of issues) pending.push({ type: "fulfillment_issue", title: "Customer reported a problem", detail: i.description.slice(0, 120), section: "fulfillment", item: i.id, priority: 1, at: i.createdAt.toISOString() });
+      for (const { row, label } of await listThreads(db, oid, {}, "designer")) {
+        const t = threadView(row, "designer", () => "", label);
+        if (t.visibility !== "customer" || !t.awaiting_reply) continue;
+        const section = { order: "overview", garment: "garments", design: "designs", fitting: "fittings" }[t.context.type];
+        const last = t.replies[t.replies.length - 1] ?? t;
+        pending.push({ type: "comment", title: `${order.customer.firstName} commented on ${t.context.type === "order" ? "the order" : label}`, detail: last.body.slice(0, 120), section, item: t.context.type === "order" ? null : t.context.id, priority: 2, at: t.last_activity_at });
+      }
       for (const f of files.filter((x) => x.approvalStatus === "changes_requested")) {
         pending.push({ type: "design_changes", title: `Changes requested on ${f.title} v${f.version}`, detail: f.responses[0]?.body?.slice(0, 120) ?? "Open the design to see the request", section: "designs", item: f.id, priority: 2, at: (f.responses[0]?.createdAt ?? f.updatedAt).toISOString() });
       }
@@ -703,21 +711,40 @@ export function orderWorkspaceRoutes({ db, mailer, env, storage }: Deps & { stor
 
     // ── Conversation (§8) ──────────────────────────────────────────────────
 
+    /**
+     * The order's single conversation (the order is the conversation). Newest
+     * page (marks it read), ?before= for older, or ?after= for live updates
+     * (doesn't mark read; the page calls POST /messages/read when visible).
+     */
     app.get("/orders/:orderId/conversation", async (request) => {
       const order = await loadOrder(request);
-      const q = parse(z.object({ before: z.iso.datetime().optional(), limit: z.coerce.number().int().min(1).max(50).default(30) }), request.query);
+      const q = parse(
+        z.object({ before: z.iso.datetime().optional(), after: z.iso.datetime().optional(), limit: z.coerce.number().int().min(1).max(50).default(30) }),
+        request.query,
+      );
       const rows = await db.message.findMany({
-        where: { orderId: order.id, ...(q.before ? { createdAt: { lt: new Date(q.before) } } : {}) },
-        orderBy: { createdAt: "desc" },
+        where: { orderId: order.id, ...(q.before ? { createdAt: { lt: new Date(q.before) } } : q.after ? { createdAt: { gt: new Date(q.after) } } : {}) },
+        orderBy: { createdAt: q.after ? "asc" : "desc" },
         take: q.limit + 1,
-        include: { attachments: true },
+        include: messageInclude,
       });
-      if (!q.before) await db.order.update({ where: { id: order.id }, data: { designerReadMessagesAt: new Date() } });
+      if (!q.before && !q.after) await db.order.update({ where: { id: order.id }, data: { designerReadMessagesAt: new Date() } });
+      const page = rows.slice(0, q.limit);
+      const fresh = await db.order.findUniqueOrThrow({ where: { id: order.id }, select: { customerReadMessagesAt: true, designerReadMessagesAt: true } });
       return ok(request, {
-        messages: rows.slice(0, q.limit).reverse().map((m) => messageView(order.id, m)),
+        messages: (q.after ? page : page.reverse()).map((m) => messageView(order.id, m)),
         has_more: rows.length > q.limit,
+        // Own messages created at or before other_read_at have been seen by the customer.
+        read_state: { other_read_at: stamp(fresh.customerReadMessagesAt), my_read_at: stamp(fresh.designerReadMessagesAt) },
         customer: { name: fullName(order.customer), invited: (await accessState(order.id)).active },
       });
+    });
+
+    app.post("/orders/:orderId/messages/read", async (request) => {
+      const order = await loadOrder(request);
+      const at = new Date();
+      await db.order.update({ where: { id: order.id }, data: { designerReadMessagesAt: at } });
+      return ok(request, { read_at: at.toISOString() });
     });
 
     app.post("/orders/:orderId/messages", { config: { rateLimit: { max: 30, timeWindow: "1 minute" } } }, async (request) => {
@@ -727,24 +754,24 @@ export function orderWorkspaceRoutes({ db, mailer, env, storage }: Deps & { stor
           body: z.string({ error: "Write a message." }).trim().min(1, { error: "Write a message." }).max(4000, { error: "Keep it under 4,000 characters." }),
           client_key: clientKey,
           attachment_ids: z.array(id).max(5, { error: "Attach up to 5 files." }).default([]),
+          reply_to_id: id.nullish(),
         }),
         request.body,
       );
       // Idempotent: a retried send returns the message that already went through.
-      const existing = await db.message.findUnique({ where: { orderId_clientKey: { orderId: order.id, clientKey: body.client_key } }, include: { attachments: true } });
+      const existing = await db.message.findUnique({ where: { orderId_clientKey: { orderId: order.id, clientKey: body.client_key } }, include: messageInclude });
       if (existing) return ok(request, { message: messageView(order.id, existing) });
+      if (body.reply_to_id && !(await db.message.count({ where: { id: body.reply_to_id, orderId: order.id } }))) {
+        throw new AppError("RESOURCE_NOT_FOUND", "The message you’re replying to isn’t available.");
+      }
       const user = await db.user.findUniqueOrThrow({ where: { id: request.user!.userId } });
       const message = await db.$transaction(async (tx) => {
-        const m = await tx.message.create({ data: { orderId: order.id, senderType: "designer", senderName: order.business.displayName || order.business.name || user.firstName, body: body.body, clientKey: body.client_key } });
-        if (body.attachment_ids.length) {
-          const { count } = await tx.attachment.updateMany({
-            where: { id: { in: body.attachment_ids }, orderId: order.id, uploadedBy: "designer", messageId: null },
-            data: { messageId: m.id },
-          });
-          if (count !== new Set(body.attachment_ids).size) throw new AppError("VALIDATION_ERROR", "One of the attachments couldn’t be used. Upload it again.");
-        }
+        const m = await tx.message.create({
+          data: { orderId: order.id, senderType: "designer", senderName: order.business.displayName || order.business.name || user.firstName, body: body.body, clientKey: body.client_key, replyToId: body.reply_to_id ?? null },
+        });
+        await claimAttachments(tx, { orderId: order.id, ids: body.attachment_ids, uploadedBy: "designer" }, { messageId: m.id });
         await tx.order.update({ where: { id: order.id }, data: { designerReadMessagesAt: new Date() } });
-        return tx.message.findUniqueOrThrow({ where: { id: m.id }, include: { attachments: true } });
+        return tx.message.findUniqueOrThrow({ where: { id: m.id }, include: messageInclude });
       });
       await log(request, order, "message.sent", { entityType: "Message", entityId: message.id, summary: "sent a message", customerVisible: true, notify: "sent you a message" });
       return ok(request, { message: messageView(order.id, message) });
@@ -766,6 +793,120 @@ export function orderWorkspaceRoutes({ db, mailer, env, storage }: Deps & { stor
       const bytes = await storage.get(a.storageKey);
       if (!bytes) throw new AppError("RESOURCE_NOT_FOUND", "File not found.");
       return sendFile(reply, bytes, a.mime, a.fileName);
+    });
+
+    // ── Contextual comments ────────────────────────────────────────────────
+
+    const designerFileUrl = (orderId: string) => (a: { id: string }) => `/api/v1/orders/${orderId}/attachments/${a.id}`;
+
+    app.get("/orders/:orderId/comments", async (request) => {
+      const order = await loadOrder(request);
+      const q = parse(contextQuery, request.query);
+      if (q.context_type) await resolveContext(db, order.id, { type: q.context_type, id: q.context_id ?? (q.context_type === "order" ? order.id : null), version: q.version }, "designer");
+      const threads = await listThreads(db, order.id, { type: q.context_type, id: q.context_type === "order" ? order.id : q.context_id, version: q.version }, "designer");
+      return ok(request, { comments: threads.map(({ row, label }) => threadView(row, "designer", designerFileUrl(order.id), label)) });
+    });
+
+    app.post("/orders/:orderId/comments", { config: { rateLimit: { max: 30, timeWindow: "1 minute" } } }, async (request) => {
+      const order = await loadOrder(request, { write: true });
+      const input = parse(commentInput, request.body);
+      const user = await db.user.findUniqueOrThrow({ where: { id: request.user!.userId } });
+      const out = await createComment(db, {
+        orderId: order.id,
+        author: { type: "designer", id: user.id, name: order.business.displayName || order.business.name || user.firstName },
+        input,
+      });
+      if (out.created) {
+        const ctx = out.context;
+        const shared = out.comment.visibility === "customer";
+        const what = ctx.type === "order" ? "the order" : `“${ctx.label}”`;
+        await log(request, order, shared ? "comment.created" : "comment.internal", {
+          entityType: { order: "Order", garment: "Garment", design: "OrderFile", fitting: "Fitting" }[ctx.type],
+          entityId: ctx.id,
+          summary: `${out.comment.parentId ? "replied to a comment on" : shared ? "commented on" : "added an internal note on"} ${what}`,
+          customerVisible: shared,
+          notify: shared ? `${out.comment.parentId ? "replied to a comment on" : "commented on"} ${what}` : undefined,
+        });
+      }
+      return ok(request, { comment: threadView(out.thread, "designer", designerFileUrl(order.id), out.context.label) });
+    });
+
+    // ── Inbox: every order conversation in the workspace ───────────────────
+
+    async function inbox(businessId: string) {
+      // One pass in SQL: last message, unread customer messages and comment
+      // threads where the customer spoke last, per order.
+      return db.$queryRaw<
+        Array<{ id: string; last_message_at: Date | null; unread: bigint | number; comments_awaiting: bigint | number; last_comment_at: Date | null }>
+      >`
+        SELECT o."id",
+          (SELECT MAX(m."createdAt") FROM "Message" m WHERE m."orderId" = o."id") AS last_message_at,
+          (SELECT COUNT(*) FROM "Message" m WHERE m."orderId" = o."id" AND m."senderType" = 'customer'
+             AND (o."designerReadMessagesAt" IS NULL OR m."createdAt" > o."designerReadMessagesAt")) AS unread,
+          (SELECT COUNT(*) FROM "Comment" c WHERE c."orderId" = o."id" AND c."parentId" IS NULL AND c."visibility" = 'customer'
+             AND (SELECT r."authorType" FROM "Comment" r WHERE (r."id" = c."id" OR r."parentId" = c."id") AND r."visibility" = 'customer'
+                  ORDER BY r."createdAt" DESC LIMIT 1) = 'customer') AS comments_awaiting,
+          (SELECT MAX(c."createdAt") FROM "Comment" c WHERE c."orderId" = o."id" AND c."visibility" = 'customer') AS last_comment_at
+        FROM "Order" o
+        WHERE o."businessId" = ${businessId} AND o."status" <> 'draft'`;
+    }
+
+    app.get("/conversations", async (request) => {
+      const q = parse(
+        z.object({ filter: z.enum(["all", "unread", "awaiting"]).default("all"), page: z.coerce.number().int().min(1).max(1000).default(1) }),
+        request.query,
+      );
+      const rows = (await inbox(request.user!.businessId))
+        .map((r) => ({
+          id: r.id,
+          unread: Number(r.unread),
+          awaiting: Number(r.comments_awaiting),
+          lastMessageAt: r.last_message_at,
+          lastActivity: [r.last_message_at, r.last_comment_at].filter(Boolean).sort((a, b) => b!.getTime() - a!.getTime())[0] ?? null,
+        }))
+        .filter((r) => r.lastActivity);
+      const totals = {
+        unread_conversations: rows.filter((r) => r.unread > 0).length,
+        unread_messages: rows.reduce((n, r) => n + r.unread, 0),
+        comments_awaiting_reply: rows.reduce((n, r) => n + r.awaiting, 0),
+      };
+      const filtered = rows
+        .filter((r) => (q.filter === "unread" ? r.unread > 0 : q.filter === "awaiting" ? r.awaiting > 0 : true))
+        .sort((a, b) => b.lastActivity!.getTime() - a.lastActivity!.getTime());
+      const PAGE = 25;
+      const pageRows = filtered.slice((q.page - 1) * PAGE, q.page * PAGE);
+      const orders = await db.order.findMany({ where: { id: { in: pageRows.map((r) => r.id) } }, include: { customer: true } });
+      const lastMessages = await Promise.all(
+        pageRows.map((r) => (r.lastMessageAt ? db.message.findFirst({ where: { orderId: r.id }, orderBy: { createdAt: "desc" }, include: { attachments: { select: { id: true } } } }) : null)),
+      );
+      return ok(request, {
+        conversations: pageRows.map((r, i) => {
+          const o = orders.find((x) => x.id === r.id)!;
+          const m = lastMessages[i];
+          return {
+            order: { id: o.id, reference: o.reference, title: o.title, status: o.status },
+            customer: { id: o.customerId, name: fullName(o.customer) },
+            last_message: m ? { sender: m.senderType, body: m.body.slice(0, 140), has_attachments: m.attachments.length > 0, created_at: m.createdAt.toISOString() } : null,
+            unread_count: r.unread,
+            comments_awaiting_reply: r.awaiting,
+            last_activity_at: r.lastActivity!.toISOString(),
+          };
+        }),
+        totals,
+        page: q.page,
+        page_size: PAGE,
+        total: filtered.length,
+      });
+    });
+
+    /** Small, frequent call for the navigation badge. */
+    app.get("/conversations/unread", async (request) => {
+      const rows = await inbox(request.user!.businessId);
+      return ok(request, {
+        unread_conversations: rows.filter((r) => Number(r.unread) > 0).length,
+        unread_messages: rows.reduce((n, r) => n + Number(r.unread), 0),
+        comments_awaiting_reply: rows.reduce((n, r) => n + Number(r.comments_awaiting), 0),
+      });
     });
 
     // ── Adjustments (§9) ───────────────────────────────────────────────────
@@ -1502,8 +1643,19 @@ function attachmentView(orderId: string, a: { id: string; fileName: string; mime
   return { id: a.id, file_name: a.fileName, mime: a.mime, size: a.size, uploaded_by: a.uploadedBy, url: `/api/v1/orders/${orderId}/attachments/${a.id}` };
 }
 
-function messageView(orderId: string, m: Prisma.MessageGetPayload<{ include: { attachments: true } }>) {
-  return { id: m.id, sender: m.senderType, sender_name: m.senderName, body: m.body, client_key: m.clientKey, created_at: m.createdAt.toISOString(), attachments: m.attachments.map((a) => attachmentView(orderId, a)) };
+const messageInclude = { attachments: true, replyTo: { select: { id: true, senderType: true, senderName: true, body: true } } } satisfies Prisma.MessageInclude;
+
+function messageView(orderId: string, m: Prisma.MessageGetPayload<{ include: typeof messageInclude }>) {
+  return {
+    id: m.id,
+    sender: m.senderType,
+    sender_name: m.senderName,
+    body: m.body,
+    client_key: m.clientKey,
+    created_at: m.createdAt.toISOString(),
+    attachments: m.attachments.map((a) => attachmentView(orderId, a)),
+    reply_to: m.replyTo ? { id: m.replyTo.id, sender: m.replyTo.senderType, sender_name: m.replyTo.senderName, body: m.replyTo.body.slice(0, 160) } : null,
+  };
 }
 
 function adjustmentDetail(orderId: string, a: Prisma.AdjustmentGetPayload<{ include: { garment: true; fitting: true; notes: true; attachments: true } }>) {

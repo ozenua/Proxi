@@ -12,6 +12,7 @@ import { dateTime, toLocalInput, type Fitting, type GarmentRow } from "@/lib/wor
 import { Card, Checkbox, DateInput, Empty, FieldError, LoadError, PrivateTag, Skeleton, useAction, useLoad } from "../../../ws";
 import s from "../../../workspace.module.css";
 import { useOrder } from "../OrderWorkspace";
+import { CommentThread } from "../../../CommentThread";
 
 const STATUS: Record<Fitting["status"], { label: string; tone: BadgeTone }> = {
   scheduled: { label: "Scheduled", tone: "info" },
@@ -197,6 +198,12 @@ function FittingForm({ fitting, garments, onClose, onSaved }: { fitting: Fitting
           </Button>
         </div>
       </form>
+      {!isNew && fitting && (
+        <div className={s.stackTight} style={{ borderTop: "1px solid var(--color-border)", paddingTop: 16 }}>
+          <p className={s.cardTitle}>Comments</p>
+          <CommentThread orderId={order.id} contextType="fitting" contextId={(fitting as Fitting).id} subject="this fitting" />
+        </div>
+      )}
     </Drawer>
   );
 }

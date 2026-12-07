@@ -4,6 +4,7 @@ import { STAGE_STATUS, dateTime, shortDate, type Fitting, type Progress, type St
 import { PortalHeader } from "../PortalShell";
 import { Empty, LoadError, Loading, ProgressBar, useLoad } from "../parts";
 import s from "../portal.module.css";
+import { CommentThread } from "../CommentThread";
 
 /** Production (FE-06/FE-09): customer-visible stages, updates and fittings. */
 export default function Production() {
@@ -63,6 +64,10 @@ export default function Production() {
                       <span className={s.small}>{dateTime(f.starts_at)}</span>
                       {f.location && <span className={s.muted}>{f.location}</span>}
                       {f.instructions && <span className={s.update}>{f.instructions}</span>}
+                      <details className={s.disclosure}>
+                        <summary>Comments on this fitting</summary>
+                        <CommentThread contextType="fitting" contextId={f.id} subject="this fitting" />
+                      </details>
                     </span>
                   </li>
                 ))}
