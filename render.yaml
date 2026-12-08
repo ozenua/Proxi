@@ -10,7 +10,7 @@ services:
     region: frankfurt
     # Free instances sleep after 15 minutes idle (first request then takes ~1 minute).
     plan: free
-    branch: main
+    branch: feature/messaging-comments
     # Install only the API workspace plus root tools (wrangler, used by the build's type generation).
     # --include=dev: TypeScript and Prisma CLI are dev dependencies but are needed to build.
     buildCommand: npm ci --include=dev --workspace=@proxi/api --include-workspace-root && npm run build --workspace=@proxi/api
